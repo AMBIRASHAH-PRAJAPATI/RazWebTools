@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   ArrowUpLeft,
   Check,
@@ -86,7 +87,7 @@ const CaseConverterTool = () => {
   const handleCopy = async () => {
     if (!outputText) return;
     try {
-      await navigator.clipboard.writeText(outputText);
+      await copyTextToClipboard(outputText);
       setCopied(true);
       toast.success(`Copied ${activeMeta.label}`);
       window.setTimeout(() => setCopied(false), 1800);

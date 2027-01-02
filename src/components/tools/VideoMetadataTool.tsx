@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import { Check, Copy, FilePlus2, RotateCcw } from 'lucide-react';
 import { fetchFile } from '@ffmpeg/util';
 import { Button } from '@/components/ui/button';
@@ -113,7 +114,7 @@ const VideoMetadataTool = () => {
 
   const handleCopyJson = async () => {
     if (!meta) return;
-    await navigator.clipboard.writeText(JSON.stringify(meta, null, 2));
+    await copyTextToClipboard(JSON.stringify(meta, null, 2));
     setCopied(true);
     toast.success('Copied JSON metadata');
     setTimeout(() => setCopied(false), 1800);

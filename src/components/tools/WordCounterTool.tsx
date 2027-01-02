@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   Check,
   Copy,
@@ -97,7 +98,7 @@ const WordCounterTool = () => {
       `Speak time: ${formatDurationMinutes(stats.speakingMinutes)}`,
     ].join('\n');
     try {
-      await navigator.clipboard.writeText(summary);
+      await copyTextToClipboard(summary);
       setCopiedStats(true);
       toast.success('Copied stats summary');
       window.setTimeout(() => setCopiedStats(false), 1800);

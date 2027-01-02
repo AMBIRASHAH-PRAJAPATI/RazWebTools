@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { triggerDownload } from '@/lib/utils';
+import { copyTextToClipboard, triggerDownload } from '@/lib/utils';
 import {
   AlertTriangle,
   Check,
@@ -99,7 +99,7 @@ const PdfMetadataTool = () => {
       ...dates,
     };
     try {
-      await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+      await copyTextToClipboard(JSON.stringify(report, null, 2));
       setCopiedJson(true);
       window.setTimeout(() => setCopiedJson(false), 1800);
     } catch {

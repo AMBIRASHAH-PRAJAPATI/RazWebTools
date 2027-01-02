@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { captureEvent } from '@/lib/posthog';
 import {
   Check,
   Copy,
@@ -175,6 +176,7 @@ const TextArtStudio = ({ modeSlot }: TextArtStudioProps) => {
       }
       try {
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        captureEvent('tool_output_copied', { format: 'png' });
         setCopiedPng(true);
         toast.success('Copied PNG to clipboard');
         window.setTimeout(() => setCopiedPng(false), 1800);

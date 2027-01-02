@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   Archive,
@@ -224,7 +225,7 @@ const ExcelConverterTool = () => {
   const handleCopy = async () => {
     if (!converted || !isOutputReady) return;
     try {
-      await navigator.clipboard.writeText(converted.text);
+      await copyTextToClipboard(converted.text);
       setCopied(true);
       toast.success('Copied to clipboard');
       window.setTimeout(() => setCopied(false), 1800);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   Check,
@@ -95,7 +96,7 @@ const ImageMetadataTool = () => {
 
   const handleCopyJson = async () => {
     if (!report) return;
-    await navigator.clipboard.writeText(JSON.stringify(report, null, 2));
+    await copyTextToClipboard(JSON.stringify(report, null, 2));
     setCopied(true);
     toast.success('JSON copied');
     setTimeout(() => setCopied(false), 1800);

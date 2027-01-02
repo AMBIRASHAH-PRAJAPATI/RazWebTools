@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   Check,
@@ -116,7 +117,7 @@ const FancyFontTool = () => {
 
   const handleCopy = async (id: string, value: string, styleName: string) => {
     try {
-      await navigator.clipboard.writeText(value);
+      await copyTextToClipboard(value);
       setCopiedId(id);
       toast.success(`Copied ${styleName}`);
       window.setTimeout(() => {

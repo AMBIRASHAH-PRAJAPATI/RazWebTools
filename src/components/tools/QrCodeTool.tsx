@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   Check,
   Copy,
@@ -280,7 +281,7 @@ const QrCodeTool = () => {
   const handleCopyDecoded = async () => {
     if (!decodedText) return;
     try {
-      await navigator.clipboard.writeText(decodedText);
+      await copyTextToClipboard(decodedText);
       setCopied(true);
       toast.success('Copied to clipboard');
       window.setTimeout(() => setCopied(false), 1800);

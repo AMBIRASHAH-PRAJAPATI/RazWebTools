@@ -1,4 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   Braces,
@@ -212,7 +213,7 @@ const JsonFormatterTool = () => {
   const handleCopy = async () => {
     if (!outputText || isStale) return;
     try {
-      await navigator.clipboard.writeText(outputText);
+      await copyTextToClipboard(outputText);
       setCopied(true);
       toast.success('Copied to clipboard');
       window.setTimeout(() => setCopied(false), 1800);

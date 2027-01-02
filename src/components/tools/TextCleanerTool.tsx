@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   Check,
   Copy,
@@ -101,7 +102,7 @@ const TextCleanerTool = () => {
   const handleCopy = async () => {
     if (!result.text) return;
     try {
-      await navigator.clipboard.writeText(result.text);
+      await copyTextToClipboard(result.text);
       setCopied(true);
       toast.success('Copied cleaned list');
       window.setTimeout(() => setCopied(false), 1800);

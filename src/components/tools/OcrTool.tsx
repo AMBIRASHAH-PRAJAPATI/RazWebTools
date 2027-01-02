@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   Check,
@@ -234,7 +235,7 @@ const OcrTool = () => {
   const handleCopy = async () => {
     if (!combinedText || isStale) return;
     try {
-      await navigator.clipboard.writeText(combinedText);
+      await copyTextToClipboard(combinedText);
       setCopied(true);
       toast.success('OCR text copied');
       window.setTimeout(() => setCopied(false), 1800);

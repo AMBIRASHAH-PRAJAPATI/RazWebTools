@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import { Link } from 'react-router';
 import type { Change } from 'diff';
 import {
@@ -493,7 +494,7 @@ const ComparePdfTool: React.FC = () => {
     if (!summary || !slotA || !slotB) return;
     try {
       const report = buildPdfDiffReport(summary, 'txt', slotA.file.name, slotB.file.name);
-      await navigator.clipboard.writeText(report);
+      await copyTextToClipboard(report);
       setCopied(true);
       toast.success('Copied diff report');
       window.setTimeout(() => setCopied(false), 1800);

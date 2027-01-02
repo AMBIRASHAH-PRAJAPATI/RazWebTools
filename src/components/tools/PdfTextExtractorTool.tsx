@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   Check,
@@ -142,7 +143,7 @@ const PdfTextExtractorTool = () => {
   const handleCopy = async () => {
     if (!combinedText) return;
     try {
-      await navigator.clipboard.writeText(combinedText);
+      await copyTextToClipboard(combinedText);
       setCopied(true);
       toast.success('Text copied');
       window.setTimeout(() => setCopied(false), 1800);

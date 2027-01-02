@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
   AlertTriangle,
   ArrowLeftRight,
@@ -198,7 +199,7 @@ export const CsvJsonTool = ({ direction }: CsvJsonToolProps) => {
   const handleCopy = async () => {
     if (!result || isStale) return;
     try {
-      await navigator.clipboard.writeText(result.text);
+      await copyTextToClipboard(result.text);
       setCopied(true);
       toast.success('Copied to clipboard');
       window.setTimeout(() => setCopied(false), 1800);
