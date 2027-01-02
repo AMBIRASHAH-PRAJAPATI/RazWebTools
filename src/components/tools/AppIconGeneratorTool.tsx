@@ -15,8 +15,8 @@ import { Input } from '@/components/ui/input';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
@@ -30,7 +30,6 @@ import {
   validateImageFile,
 } from '@/lib/imageUtils';
 import { buildZipBlob } from '@/lib/zipBuilder';
-import { useIsMobile } from '@/lib/useIsMobile';
 import { useObjectUrl } from '@/lib/useObjectUrl';
 import { useSnapshotHistory } from '@/lib/useSnapshotHistory';
 import {
@@ -130,7 +129,6 @@ const AppIconGeneratorTool = () => {
   const [showSafeZone, setShowSafeZone] = useState(true);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
-  const isMobile = useIsMobile();
 
   const history = useSnapshotHistory<IconSettingsSnapshot>(
     () => ({ bgMode, bgHex, paddingPct, radiusPct, appName }),
@@ -322,7 +320,7 @@ const AppIconGeneratorTool = () => {
 
   const customizeFields = (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+      <div className="space-y-3">
         <div className="space-y-1.5">
           <div className="flex items-center gap-1.5">
             <label htmlFor="app-icon-name" className="text-xs font-semibold text-foreground">
@@ -365,7 +363,7 @@ const AppIconGeneratorTool = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-border-subtle">
+      <div className="space-y-3 pt-2 border-t border-border-subtle">
         <SliderField
           label="Padding"
           value={paddingPct}
@@ -377,30 +375,22 @@ const AppIconGeneratorTool = () => {
             setPaddingPct(v);
           }}
         />
-        {bgMode === 'solid' && (
-          <SliderField
-            label="Corner radius"
-            value={radiusPct}
-            unit="%"
-            min={0}
-            max={50}
-            onValueChange={(v) => {
-              history.pushSnapshot();
-              setRadiusPct(v);
-            }}
-          />
-        )}
-      </div>
-
-      {modifiedCount > 0 && (
-        <div className="flex justify-end pt-2 border-t border-border-subtle">
-          <Button type="button" variant="ghost" size="sm" onClick={handleResetSettings}>
-            Reset defaults
-          </Button>
-        </div>
+      {bgMode === 'solid' && (
+        <SliderField
+          label="Corner radius"
+          value={radiusPct}
+          unit="%"
+          min={0}
+          max={50}
+          onValueChange={(v) => {
+            history.pushSnapshot();
+            setRadiusPct(v);
+          }}
+        />
       )}
     </div>
-  );
+  </div>
+);
 
   return (
     <div className="space-y-4">
@@ -433,7 +423,7 @@ const AppIconGeneratorTool = () => {
       )}
 
       {sourceFile && previewUrl.url && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={generating || undefined}
             aria-hidden={generating || undefined}
@@ -525,25 +515,57 @@ const AppIconGeneratorTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="app-icon-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
-                </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize icon pack"
-                description="Set app name, safe zone guide, padding, and radius."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize icon pack"
+              controlsId="app-icon-customize"
+              showReset={modifiedCount > 0}
+              onReset={handleResetSettings}
+              controls={customizeFields}
+              preview={
+                <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 p-4 sm:p-5 rounded-lg bg-surface-sunken w-full">
+                  <div className="flex flex-col items-center gap-1.5">
+                    <div
+                      style={{
+                        width: '88px',
+                        height: '88px',
+                        backgroundColor: bgMode === 'solid' ? bgHex : '#ffffff',
+                        padding: `${Math.max(2, Math.round((88 * Math.max(12, paddingPct)) / 100))}px`,
+                      }}
+                      className="relative border border-border-subtle flex items-center justify-center overflow-hidden shadow-xs"
+                    >
+                      <img src={previewUrl.url} alt="" className="w-full h-full object-contain" />
+                      {showSafeZone && (
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-[10%] rounded-full border-2 border-dashed border-primary/85"
+                        />
+                      )}
+                    </div>
+                    <span className="text-[11px] font-mono text-muted-foreground">Maskable</span>
+                  </div>
 
-            <div className="p-4 sm:p-5 space-y-4">
+                  {[96, 48, 32].map((sz) => (
+                    <div key={sz} className="flex flex-col items-center gap-1.5">
+                      <div
+                        style={{
+                          width: `${sz}px`,
+                          height: `${sz}px`,
+                          borderRadius: bgMode === 'solid' ? `${Math.round((sz * radiusPct) / 100)}px` : '8px',
+                          backgroundColor: bgMode === 'solid' ? bgHex : 'transparent',
+                          padding: `${Math.max(2, Math.round((sz * paddingPct) / 100))}px`,
+                        }}
+                        className="border border-border-subtle flex items-center justify-center overflow-hidden shadow-xs"
+                      >
+                        <img src={previewUrl.url} alt="" className="w-full h-full object-contain" />
+                      </div>
+                      <span className="text-[11px] font-mono text-muted-foreground tabular-nums">{sz}px</span>
+                    </div>
+                  ))}
+                </div>
+              }
+            >
               {Math.min(dims.w, dims.h) > 0 &&
                 Math.min(dims.w, dims.h) < 256 &&
                 sourceFile.type !== 'image/svg+xml' &&
@@ -583,47 +605,6 @@ const AppIconGeneratorTool = () => {
                 )}
               </div>
 
-              <div className="flex flex-wrap items-center justify-center gap-6 p-5 rounded-lg bg-surface-sunken">
-                <div className="flex flex-col items-center gap-1.5">
-                  <div
-                    style={{
-                      width: '96px',
-                      height: '96px',
-                      backgroundColor: bgMode === 'solid' ? bgHex : '#ffffff',
-                      padding: `${Math.max(2, Math.round((96 * Math.max(12, paddingPct)) / 100))}px`,
-                    }}
-                    className="relative border border-border-subtle flex items-center justify-center overflow-hidden shadow-xs"
-                  >
-                    <img src={previewUrl.url} alt="" className="w-full h-full object-contain" />
-                    {showSafeZone && (
-                      <div
-                        aria-hidden="true"
-                        className="pointer-events-none absolute inset-[10%] rounded-full border-2 border-dashed border-primary/85"
-                      />
-                    )}
-                  </div>
-                  <span className="text-[11px] font-mono text-muted-foreground">Maskable</span>
-                </div>
-
-                {[96, 48, 32].map((sz) => (
-                  <div key={sz} className="flex flex-col items-center gap-1.5">
-                    <div
-                      style={{
-                        width: `${sz}px`,
-                        height: `${sz}px`,
-                        borderRadius: bgMode === 'solid' ? `${Math.round((sz * radiusPct) / 100)}px` : '8px',
-                        backgroundColor: bgMode === 'solid' ? bgHex : 'transparent',
-                        padding: `${Math.max(2, Math.round((sz * paddingPct) / 100))}px`,
-                      }}
-                      className="border border-border-subtle flex items-center justify-center overflow-hidden shadow-xs"
-                    >
-                      <img src={previewUrl.url} alt="" className="w-full h-full object-contain" />
-                    </div>
-                    <span className="text-[11px] font-mono text-muted-foreground tabular-nums">{sz}px</span>
-                  </div>
-                ))}
-              </div>
-
               {isStale && (
                 <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
                   <AlertTriangle className="size-3.5 shrink-0" />
@@ -631,7 +612,7 @@ const AppIconGeneratorTool = () => {
                 </p>
               )}
               {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshResult && zipBlob && (

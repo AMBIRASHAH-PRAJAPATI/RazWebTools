@@ -14,9 +14,9 @@ import {
   Undo2,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
+import { CustomizeToggle } from '@/components/ui/collapsible';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { AppDrawer } from '@/components/ui/drawer';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { Input } from '@/components/ui/input';
 import { NumberField } from '@/components/ui/number-field';
@@ -534,7 +534,7 @@ const ImageWatermarkTool = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-border-subtle">
+      <div className="space-y-3 pt-3 border-t border-border-subtle">
         <SliderField
           label="Rotation"
           value={cfg.rotation}
@@ -704,7 +704,7 @@ const ImageWatermarkTool = () => {
       )}
 
       {(isBatch || (sourceFile && previewUrl)) && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={busy || undefined}
             aria-hidden={busy || undefined}
@@ -804,26 +804,169 @@ const ImageWatermarkTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="img-watermark-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
-                </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize watermark"
-                description="Presets, position, rotation, opacity, and output format."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize watermark"
+              controlsId="img-watermark-customize"
+              showReset={modifiedCount > 0}
+              onReset={handleResetSettings}
+              controls={customizeFields}
+              preview={
+                activePreviewUrl ? (
+                  <div className="space-y-2 w-full">
+                    <div className="relative flex justify-center bg-surface-sunken rounded-lg px-4 py-8">
+                      {isBatch && batch.items.length > 1 && (
+                        <>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label="Previous image"
+                            disabled={safeBatchIdx <= 0}
+                            onClick={() => setBatchPreviewIdx((i) => Math.max(0, i - 1))}
+                            className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-card/95 shadow-sm"
+                          >
+                            <ChevronLeft className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label="Next image"
+                            disabled={safeBatchIdx >= batch.items.length - 1}
+                            onClick={() =>
+                              setBatchPreviewIdx((i) => Math.min(batch.items.length - 1, i + 1))
+                            }
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-card/95 shadow-sm"
+                          >
+                            <ChevronRight className="size-4" />
+                          </Button>
+                        </>
+                      )}
 
-            <div className="p-4 sm:p-5 space-y-4">
-              {/* Primary Watermark Controls */}
+                      <div
+                        ref={stageRef}
+                        onPointerDown={handleStageClick}
+                        onKeyDown={handleOverlayKeyDown}
+                        tabIndex={0}
+                        role="application"
+                        aria-label="Watermark placement preview. Drag watermark to move, drag top handle to rotate, or use arrow keys and [ / ]."
+                        className="relative inline-block rounded border border-border-subtle select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-crosshair"
+                      >
+                        <img
+                          src={activePreviewUrl}
+                          alt="Watermark live preview"
+                          draggable={false}
+                          onLoad={(e) => {
+                            if (isBatch && e.currentTarget.naturalWidth > 0) {
+                              setBatchPreviewDims({
+                                w: e.currentTarget.naturalWidth,
+                                h: e.currentTarget.naturalHeight,
+                              });
+                            }
+                          }}
+                          className={`w-auto block rounded pointer-events-none ${
+                            customizeOpen && isMobile ? 'max-h-[24dvh]' : 'max-h-[360px]'
+                          }`}
+                        />
+                        {hasVisibleWatermark && (
+                          <div
+                            onPointerDown={handleStampPointerDown}
+                            onPointerMove={handleDragPointerMove}
+                            onPointerUp={handleDragPointerUp}
+                            onPointerCancel={handleDragPointerUp}
+                            style={{
+                              left: `${cfg.posXPct}%`,
+                              top: `${cfg.posYPct}%`,
+                              transform: `translate(-50%, -50%) rotate(${cfg.rotation}deg)`,
+                              width: cfg.mode === 'image' ? `${cfg.logoScale}%` : undefined,
+                            }}
+                            className={`group absolute rounded-sm border-2 border-dashed transition-colors ${
+                              isDragging || isRotating || isResizing
+                                ? 'border-primary cursor-grabbing'
+                                : 'border-primary/80 hover:border-primary cursor-grab'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onPointerDown={handleRotatePointerDown}
+                              onPointerMove={handleDragPointerMove}
+                              onPointerUp={handleDragPointerUp}
+                              onPointerCancel={handleDragPointerUp}
+                              aria-label={`Rotate watermark (${cfg.rotation}°)`}
+                              className="absolute -top-9 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-primary text-primary-foreground border border-border-strong shadow flex items-center justify-center cursor-grab active:cursor-grabbing touch-none after:absolute after:-inset-2 after:content-['']"
+                            >
+                              <RotateCw className="w-3.5 h-3.5" />
+                            </button>
+                            {isRotating && (
+                              <span className="absolute -top-16 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-foreground text-background text-[10px] font-mono whitespace-nowrap pointer-events-none">
+                                {cfg.rotation}°
+                              </span>
+                            )}
+                            {isResizing && (
+                              <span className="absolute -bottom-9 -right-2 px-1.5 py-0.5 rounded bg-foreground text-background text-[10px] font-mono whitespace-nowrap pointer-events-none">
+                                {cfg.mode === 'text' ? `${cfg.fontSize}px` : `${cfg.logoScale}%`}
+                              </span>
+                            )}
+                            <span
+                              aria-hidden="true"
+                              className="absolute -top-2 left-1/2 -translate-x-1/2 w-px h-2 bg-primary pointer-events-none"
+                            />
+                            <span
+                              role="slider"
+                              aria-label="Resize watermark"
+                              aria-valuemin={cfg.mode === 'text' ? 4 : 5}
+                              aria-valuemax={cfg.mode === 'text' ? 5000 : 100}
+                              aria-valuenow={cfg.mode === 'text' ? cfg.fontSize : cfg.logoScale}
+                              onPointerDown={handleCornerPointerDown}
+                              onPointerMove={handleDragPointerMove}
+                              onPointerUp={handleDragPointerUp}
+                              onPointerCancel={handleDragPointerUp}
+                              className="absolute -bottom-2.5 -right-2.5 w-6 h-6 rounded-full bg-primary border-2 border-card shadow cursor-nwse-resize touch-none after:absolute after:-inset-2 after:content-['']"
+                            />
+                            {cfg.mode === 'text' ? (
+                              <span
+                                style={{
+                                  color: cfg.textColor,
+                                  opacity: cfg.opacityPct / 100,
+                                  fontSize: `${previewFontSize}px`,
+                                  lineHeight: 1,
+                                  textShadow: '0 1px 4px rgba(0,0,0,0.45)',
+                                }}
+                                className="block px-1 py-0.5 font-bold font-sans pointer-events-none whitespace-nowrap"
+                              >
+                                {cfg.text}
+                              </span>
+                            ) : (
+                              <img
+                                src={logoPreviewUrl}
+                                alt="Logo overlay preview"
+                                draggable={false}
+                                style={{ opacity: cfg.opacityPct / 100 }}
+                                className="block w-full h-auto pointer-events-none"
+                              />
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      {isBatch && batch.items.length > 1 && (
+                        <span className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-card/95 border border-border-subtle font-mono text-[11px] font-medium text-foreground tabular-nums">
+                          {safeBatchIdx + 1} / {batch.items.length}
+                        </span>
+                      )}
+                    </div>
+
+                    {!(customizeOpen && isMobile) && (
+                      <p className="text-center font-mono text-[11px] text-muted-foreground tabular-nums">
+                        Drag to move, top handle rotates, corner handle resizes · X {cfg.posXPct}% · Y {cfg.posYPct}% · {cfg.rotation}°
+                      </p>
+                    )}
+                  </div>
+                ) : null
+              }
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <SegmentedControl
                   value={cfg.mode}
@@ -926,157 +1069,6 @@ const ImageWatermarkTool = () => {
                 </div>
               )}
 
-              {/* Interactive Preview Stage */}
-              {activePreviewUrl && (
-                <div className="space-y-2">
-                  <div className="relative flex justify-center bg-surface-sunken rounded-lg px-4 py-10">
-                    {isBatch && batch.items.length > 1 && (
-                      <>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="outline"
-                          aria-label="Previous image"
-                          disabled={safeBatchIdx <= 0}
-                          onClick={() => setBatchPreviewIdx((i) => Math.max(0, i - 1))}
-                          className="absolute left-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-card/95 shadow-sm"
-                        >
-                          <ChevronLeft className="size-4" />
-                        </Button>
-                        <Button
-                          type="button"
-                          size="icon"
-                          variant="outline"
-                          aria-label="Next image"
-                          disabled={safeBatchIdx >= batch.items.length - 1}
-                          onClick={() =>
-                            setBatchPreviewIdx((i) => Math.min(batch.items.length - 1, i + 1))
-                          }
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 rounded-full bg-card/95 shadow-sm"
-                        >
-                          <ChevronRight className="size-4" />
-                        </Button>
-                      </>
-                    )}
-
-                    <div
-                      ref={stageRef}
-                      onPointerDown={handleStageClick}
-                      onKeyDown={handleOverlayKeyDown}
-                      tabIndex={0}
-                      role="application"
-                      aria-label="Watermark placement preview. Drag watermark to move, drag top handle to rotate, or use arrow keys and [ / ]."
-                      className="relative inline-block rounded border border-border-subtle select-none touch-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary cursor-crosshair"
-                    >
-                      <img
-                        src={activePreviewUrl}
-                        alt="Watermark live preview"
-                        draggable={false}
-                        onLoad={(e) => {
-                          if (isBatch && e.currentTarget.naturalWidth > 0) {
-                            setBatchPreviewDims({
-                              w: e.currentTarget.naturalWidth,
-                              h: e.currentTarget.naturalHeight,
-                            });
-                          }
-                        }}
-                        className="max-h-[360px] w-auto block rounded pointer-events-none"
-                      />
-                      {hasVisibleWatermark && (
-                        <div
-                          onPointerDown={handleStampPointerDown}
-                          onPointerMove={handleDragPointerMove}
-                          onPointerUp={handleDragPointerUp}
-                          onPointerCancel={handleDragPointerUp}
-                          style={{
-                            left: `${cfg.posXPct}%`,
-                            top: `${cfg.posYPct}%`,
-                            transform: `translate(-50%, -50%) rotate(${cfg.rotation}deg)`,
-                            width: cfg.mode === 'image' ? `${cfg.logoScale}%` : undefined,
-                          }}
-                          className={`group absolute rounded-sm border-2 border-dashed transition-colors ${
-                            isDragging || isRotating || isResizing
-                              ? 'border-primary cursor-grabbing'
-                              : 'border-primary/80 hover:border-primary cursor-grab'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onPointerDown={handleRotatePointerDown}
-                            onPointerMove={handleDragPointerMove}
-                            onPointerUp={handleDragPointerUp}
-                            onPointerCancel={handleDragPointerUp}
-                            aria-label={`Rotate watermark (${cfg.rotation}°)`}
-                            className="absolute -top-9 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-primary text-primary-foreground border border-border-strong shadow flex items-center justify-center cursor-grab active:cursor-grabbing touch-none after:absolute after:-inset-2 after:content-['']"
-                          >
-                            <RotateCw className="w-3.5 h-3.5" />
-                          </button>
-                          {isRotating && (
-                            <span className="absolute -top-16 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-foreground text-background text-[10px] font-mono whitespace-nowrap pointer-events-none">
-                              {cfg.rotation}°
-                            </span>
-                          )}
-                          {isResizing && (
-                            <span className="absolute -bottom-9 -right-2 px-1.5 py-0.5 rounded bg-foreground text-background text-[10px] font-mono whitespace-nowrap pointer-events-none">
-                              {cfg.mode === 'text' ? `${cfg.fontSize}px` : `${cfg.logoScale}%`}
-                            </span>
-                          )}
-                          <span
-                            aria-hidden="true"
-                            className="absolute -top-2 left-1/2 -translate-x-1/2 w-px h-2 bg-primary pointer-events-none"
-                          />
-                          <span
-                            role="slider"
-                            aria-label="Resize watermark"
-                            aria-valuemin={cfg.mode === 'text' ? 4 : 5}
-                            aria-valuemax={cfg.mode === 'text' ? 5000 : 100}
-                            aria-valuenow={cfg.mode === 'text' ? cfg.fontSize : cfg.logoScale}
-                            onPointerDown={handleCornerPointerDown}
-                            onPointerMove={handleDragPointerMove}
-                            onPointerUp={handleDragPointerUp}
-                            onPointerCancel={handleDragPointerUp}
-                            className="absolute -bottom-2.5 -right-2.5 w-6 h-6 rounded-full bg-primary border-2 border-card shadow cursor-nwse-resize touch-none after:absolute after:-inset-2 after:content-['']"
-                          />
-                          {cfg.mode === 'text' ? (
-                            <span
-                              style={{
-                                color: cfg.textColor,
-                                opacity: cfg.opacityPct / 100,
-                                fontSize: `${previewFontSize}px`,
-                                lineHeight: 1,
-                                textShadow: '0 1px 4px rgba(0,0,0,0.45)',
-                              }}
-                              className="block px-1 py-0.5 font-bold font-sans pointer-events-none whitespace-nowrap"
-                            >
-                              {cfg.text}
-                            </span>
-                          ) : (
-                            <img
-                              src={logoPreviewUrl}
-                              alt="Logo overlay preview"
-                              draggable={false}
-                              style={{ opacity: cfg.opacityPct / 100 }}
-                              className="block w-full h-auto pointer-events-none"
-                            />
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    {isBatch && batch.items.length > 1 && (
-                      <span className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-card/95 border border-border-subtle font-mono text-[11px] font-medium text-foreground tabular-nums">
-                        {safeBatchIdx + 1} / {batch.items.length}
-                      </span>
-                    )}
-                  </div>
-
-                  <p className="text-center font-mono text-[11px] text-muted-foreground tabular-nums">
-                    Drag to move, top handle rotates, corner handle resizes · X {cfg.posXPct}% · Y {cfg.posYPct}% · {cfg.rotation}°
-                  </p>
-                </div>
-              )}
-
-              {/* Batch Queue Panel (flat section) */}
               {isBatch && (
                 <div className="pt-3 border-t border-border-subtle">
                   <BatchImagePanel
@@ -1109,7 +1101,7 @@ const ImageWatermarkTool = () => {
                   onRetry={() => (isBatch ? batch.setError('') : setError(''))}
                 />
               )}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshSingleResult && resultBlob && resultUrl && resultSnapshot && sourceFile && (

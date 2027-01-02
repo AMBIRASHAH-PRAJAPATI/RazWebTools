@@ -15,6 +15,8 @@ interface ImageCompareStageProps {
   /** When true, clicking the stage samples normalized coordinates instead of dragging the split. */
   pickMode?: boolean;
   onPickPoint?: (xRatio: number, yRatio: number) => void;
+  /** Tighter height budget for split-screen mobile editors. */
+  compact?: boolean;
 }
 
 export const ImageCompareStage: React.FC<ImageCompareStageProps> = ({
@@ -28,6 +30,7 @@ export const ImageCompareStage: React.FC<ImageCompareStageProps> = ({
   toolbarLeft,
   pickMode = false,
   onPickPoint,
+  compact = false,
 }) => {
   const [dragging, setDragging] = useState(false);
   const [zoomed, setZoomed] = useState(false);
@@ -86,18 +89,20 @@ export const ImageCompareStage: React.FC<ImageCompareStageProps> = ({
   };
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
-        <div className="flex flex-wrap items-center gap-2 min-w-0">
-          {toolbarLeft}
-          <span>{caption}</span>
+    <div className={compact ? 'space-y-1.5 w-full' : 'space-y-2'}>
+      {(!compact || toolbarLeft) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            {toolbarLeft}
+            {!compact && <span>{caption}</span>}
+          </div>
+          <div className="flex items-center gap-2 ml-auto shrink-0">
+            {!pickMode && (
+              <span>{Math.round(comparePct)}% {afterLabel.toLowerCase()}</span>
+            )}
+          </div>
         </div>
-        <div className="flex items-center gap-2 ml-auto shrink-0">
-          {!pickMode && (
-            <span>{Math.round(comparePct)}% {afterLabel.toLowerCase()}</span>
-          )}
-        </div>
-      </div>
+      )}
       <div className="relative rounded-lg bg-surface-sunken overflow-hidden">
         <ActionTooltip label={zoomed ? 'Fit preview to panel' : 'Zoom in 2× to inspect edges'}>
           <button
@@ -116,7 +121,7 @@ export const ImageCompareStage: React.FC<ImageCompareStageProps> = ({
           </button>
         </ActionTooltip>
         <div
-          className={`flex p-3 ${
+          className={`flex ${compact ? 'p-2' : 'p-3'} ${
             zoomed ? 'overflow-auto max-h-[420px] items-start justify-start' : 'justify-center'
           }`}
         >
@@ -147,7 +152,11 @@ export const ImageCompareStage: React.FC<ImageCompareStageProps> = ({
             alt={beforeLabel}
             draggable={false}
             className={`${
-              zoomed ? 'w-full h-auto max-w-none' : 'max-h-[360px] max-w-full w-auto h-auto'
+              zoomed
+                ? 'w-full h-auto max-w-none'
+                : compact
+                  ? 'max-h-[25dvh] max-w-full w-auto h-auto'
+                  : 'max-h-[360px] max-w-full w-auto h-auto'
             } block pointer-events-none`}
           />
           <canvas

@@ -16,8 +16,8 @@ import { NumberField } from '@/components/ui/number-field';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay, type ProcessingStage } from '@/components/ui/processing-overlay';
 import { Spinner } from '@/components/ui/spinner';
@@ -33,7 +33,6 @@ import {
   type PdfPageNumberFormat,
 } from '@/lib/pdfLibHelpers';
 import { useObjectUrl } from '@/lib/useObjectUrl';
-import { useIsMobile } from '@/lib/useIsMobile';
 import { useToolJob } from '@/lib/useToolJob';
 import { PdfOutputPreview } from './PdfPreviewBar';
 import { ToolErrorBanner, formatBytes } from './ToolWorkspaceShell';
@@ -78,7 +77,6 @@ const PdfPageNumbersTool = () => {
   const [colorHex, setColorHex] = useState(DEFAULT_COLOR);
 
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const isMobile = useIsMobile();
   const [processingStage, setProcessingStage] = useState<ProcessingStage>('engine');
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -307,73 +305,69 @@ const PdfPageNumbersTool = () => {
 
   const customizeContent = (
     <div className="space-y-4">
-      <div className="grid gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <span className="text-xs font-semibold text-foreground block">Position</span>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
-            {POSITIONS.map((pos) => (
-              <button
-                key={pos.id}
-                type="button"
-                aria-pressed={position === pos.id}
-                onClick={() => setPosition(pos.id)}
-                className={`min-h-[38px] px-2.5 text-xs font-medium rounded-md border transition-colors ${
-                  position === pos.id
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-card text-foreground-secondary border-border-control/55 hover:border-border-strong hover:text-foreground'
-                }`}
-              >
-                {pos.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <span className="text-xs font-semibold text-foreground block">Label format</span>
-            <SegmentedControl
-              value={format}
-              onValueChange={setFormat}
-              ariaLabel="Page number format"
-              size="sm"
-              options={[
-                { value: 'number', label: '1' },
-                { value: 'of', label: '1 of N' },
-                { value: 'page', label: 'Page 1 of N' },
-              ]}
-            />
-          </div>
-
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex-1 min-w-[140px] space-y-1">
-              <label htmlFor="pagenum-prefix" className="text-xs font-semibold text-foreground block">
-                Prefix
-              </label>
-              <Input
-                id="pagenum-prefix"
-                maxLength={24}
-                value={prefix}
-                onChange={(e) => setPrefix(e.target.value)}
-                placeholder="e.g. Draft ·"
-                className="font-mono text-xs"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <span className="text-xs font-semibold text-foreground block">Color</span>
-              <ColorPicker
-                value={colorHex}
-                onValueChange={setColorHex}
-                ariaLabel="Page number color"
-              />
-            </div>
-          </div>
+      <div className="space-y-1.5">
+        <span className="text-xs font-semibold text-foreground block">Position</span>
+        <div className="grid grid-cols-2 gap-1.5">
+          {POSITIONS.map((pos) => (
+            <button
+              key={pos.id}
+              type="button"
+              aria-pressed={position === pos.id}
+              onClick={() => setPosition(pos.id)}
+              className={`min-h-[38px] px-2.5 text-xs font-medium rounded-md border transition-colors ${
+                position === pos.id
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-card text-foreground-secondary border-border-control/55 hover:border-border-strong hover:text-foreground'
+              }`}
+            >
+              {pos.label}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 items-start pt-3 border-t border-border-subtle">
-        <div className="space-y-1.5 min-w-0">
+      <div className="space-y-3 pt-3 border-t border-border-subtle">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-foreground block">Label format</span>
+          <SegmentedControl
+            value={format}
+            onValueChange={setFormat}
+            ariaLabel="Page number format"
+            size="sm"
+            options={[
+              { value: 'number', label: '1' },
+              { value: 'of', label: '1 of N' },
+              { value: 'page', label: 'Page 1 of N' },
+            ]}
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="pagenum-prefix" className="text-xs font-semibold text-foreground block">
+            Prefix
+          </label>
+          <Input
+            id="pagenum-prefix"
+            maxLength={24}
+            value={prefix}
+            onChange={(e) => setPrefix(e.target.value)}
+            placeholder="e.g. Draft ·"
+            className="font-mono text-xs"
+          />
+        </div>
+
+        <div className="flex items-center gap-2.5 pt-1">
+          <ColorPicker
+            value={colorHex}
+            onValueChange={setColorHex}
+            ariaLabel="Page number color"
+          />
+          <span className="text-xs font-medium text-muted-foreground">Page number color</span>
+        </div>
+      </div>
+
+      <div className="space-y-3 pt-3 border-t border-border-subtle">
+        <div className="space-y-1.5">
           <label htmlFor="pagenum-start-num" className="text-xs font-semibold text-foreground block">
             Start number
           </label>
@@ -389,7 +383,7 @@ const PdfPageNumbersTool = () => {
           />
         </div>
 
-        <div className="space-y-1.5 min-w-0">
+        <div className="space-y-1.5">
           <div className="flex items-center gap-1">
             <label htmlFor="pdf-page-num-font" className="text-xs font-semibold text-foreground">
               Font size
@@ -409,19 +403,17 @@ const PdfPageNumbersTool = () => {
           />
         </div>
 
-        <div className="col-span-2 sm:col-span-1">
-          <SliderField
-            id="pagenum-margin"
-            label="Margin"
-            min={0}
-            max={56}
-            step={2}
-            value={marginPt}
-            unit=" pt"
-            disabled={busy}
-            onValueChange={setMarginPt}
-          />
-        </div>
+        <SliderField
+          id="pagenum-margin"
+          label="Margin"
+          min={0}
+          max={56}
+          step={2}
+          value={marginPt}
+          unit=" pt"
+          disabled={busy}
+          onValueChange={setMarginPt}
+        />
       </div>
 
       <div className="space-y-2.5 pt-3 border-t border-border-subtle">
@@ -446,7 +438,7 @@ const PdfPageNumbersTool = () => {
 
         {pageScopeMode === 'custom' && (
           <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
               <div className="space-y-1">
                 <span className="text-[11px] text-muted-foreground block">Start page</span>
                 <NumberField
@@ -455,6 +447,7 @@ const PdfPageNumbersTool = () => {
                   max={pageCount}
                   ariaLabel="Start page"
                   disabled={busy}
+                  className="w-full"
                   onValueChange={setRangeStart}
                 />
               </div>
@@ -466,6 +459,7 @@ const PdfPageNumbersTool = () => {
                   max={pageCount}
                   ariaLabel="End page"
                   disabled={busy}
+                  className="w-full"
                   onValueChange={setRangeEnd}
                 />
               </div>
@@ -478,12 +472,6 @@ const PdfPageNumbersTool = () => {
             )}
           </div>
         )}
-      </div>
-
-      <div className="flex justify-end pt-2 border-t border-border-subtle">
-        <Button type="button" variant="ghost" size="sm" onClick={handleResetDefaults}>
-          Reset defaults
-        </Button>
       </div>
     </div>
   );
@@ -519,7 +507,7 @@ const PdfPageNumbersTool = () => {
           {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
         </div>
       ) : (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={job.processing || undefined}
             aria-hidden={job.processing || undefined}
@@ -598,42 +586,25 @@ const PdfPageNumbersTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="pagenum-customize-panel">
-                <div className="px-4 py-4 sm:px-5 bg-surface-subtle/45">{customizeContent}</div>
-              </CollapsiblePanel>
-            )}
-
-            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && !hasFreshResult)) && (
-              <div className="bg-surface-sunken/55 p-4 sm:p-5 space-y-2.5">
-                {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
-                {job.snapshot && job.isStale && (
-                  <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
-                    <AlertTriangle className="size-3.5 shrink-0" />
-                    Options changed. Apply again to refresh the download.
-                  </p>
-                )}
-
-                {previewThumb.url && !hasFreshResult && (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
-                        <span className="truncate">Click page corner or center to snap placement</span>
-                        {pageLoading && <Spinner size="xs" className="text-foreground shrink-0" />}
-                      </div>
-                      <span className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums shrink-0">
-                        {currentPage} / {pageCount}
-                      </span>
-                    </div>
-
-                    <div className="relative flex items-center justify-center rounded-lg bg-surface-sunken px-12 sm:px-14 py-4 min-h-[240px]">
+            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && (customizeOpen || !hasFreshResult))) && (
+              <LiveCustomizeLayout
+                open={customizeOpen}
+                onOpenChange={setCustomizeOpen}
+                title="Customize page numbers"
+                controlsId="pagenum-customize-panel"
+                onReset={handleResetDefaults}
+                showReset={modifiedCustomCount > 0}
+                mobilePreviewClassName="items-center"
+                preview={
+                  previewThumb.url && (customizeOpen || !hasFreshResult) ? (
+                    <div className="relative flex w-full items-center justify-center rounded-lg bg-surface-sunken px-11 sm:px-14 py-2 sm:py-4 md:min-h-[240px]">
                       {pageCount > 1 && (
                         <button
                           type="button"
                           disabled={pageLoading || currentPage <= 1}
                           onClick={() => handlePageChange(currentPage - 1)}
                           aria-label="Previous page"
-                          className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <ChevronLeft className="size-4 sm:size-5" />
                         </button>
@@ -646,7 +617,9 @@ const PdfPageNumbersTool = () => {
                         <img
                           src={previewThumb.url}
                           alt={`PDF page ${currentPage} number preview`}
-                          className="w-full h-auto block"
+                          className={`w-auto max-w-full block ${
+                            customizeOpen ? 'max-h-[30dvh] md:max-h-[400px]' : 'max-h-[400px]'
+                          }`}
                         />
                         <div
                           aria-hidden="true"
@@ -683,15 +656,36 @@ const PdfPageNumbersTool = () => {
                           disabled={pageLoading || currentPage >= pageCount}
                           onClick={() => handlePageChange(currentPage + 1)}
                           aria-label="Next page"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <ChevronRight className="size-4 sm:size-5" />
                         </button>
                       )}
                     </div>
-                  </>
+                  ) : null
+                }
+                controls={customizeContent}
+              >
+                {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
+                {job.snapshot && job.isStale && (
+                  <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
+                    <AlertTriangle className="size-3.5 shrink-0" />
+                    Options changed. Apply again to refresh the download.
+                  </p>
                 )}
-              </div>
+
+                {previewThumb.url && (customizeOpen || !hasFreshResult) && (
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+                      <span className="truncate">Click page corner or center to snap placement</span>
+                      {pageLoading && <Spinner size="xs" className="text-foreground shrink-0" />}
+                    </div>
+                    <span className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums shrink-0">
+                      {currentPage} / {pageCount}
+                    </span>
+                  </div>
+                )}
+              </LiveCustomizeLayout>
             )}
 
             {hasFreshResult && job.snapshot && (
@@ -752,17 +746,6 @@ const PdfPageNumbersTool = () => {
             lastOutcome={lastOutcome}
           />
         </div>
-      )}
-
-      {isMobile && (
-        <AppDrawer
-          open={customizeOpen}
-          onOpenChange={setCustomizeOpen}
-          title="Customize page numbers"
-          description="Set position, format, font, margin, and page range."
-        >
-          {customizeContent}
-        </AppDrawer>
       )}
     </div>
   );

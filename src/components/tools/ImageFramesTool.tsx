@@ -13,8 +13,8 @@ import { Input } from '@/components/ui/input';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip } from '@/components/ui/tooltip';
@@ -338,7 +338,7 @@ const ImageFramesTool = () => {
     return () => {
       cancelled = true;
     };
-  }, [previewUrl, style, thicknessPct, radiusPct, frameColor, matColor, caption, captionColor, outputMime]);
+  }, [previewUrl, style, thicknessPct, radiusPct, frameColor, matColor, caption, captionColor, outputMime, customizeOpen, isMobile]);
 
   const handleStyleChange = (next: FrameStyle) => {
     if (next !== style) history.pushSnapshot();
@@ -437,7 +437,7 @@ const ImageFramesTool = () => {
           {styleButtons}
         </div>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className="space-y-3">
         <SliderField
           label="Frame size"
           value={thicknessPct}
@@ -465,12 +465,9 @@ const ImageFramesTool = () => {
       </div>
 
       {(showFramePicker || showMatPicker) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-border-subtle">
+        <div className="space-y-2.5 pt-3 border-t border-border-subtle">
           {showFramePicker && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-foreground">
-                {style === 'double' ? 'Line color' : 'Frame color'}
-              </span>
+            <div className="flex items-center gap-2.5">
               <ColorPicker
                 value={frameColor}
                 ariaLabel="Frame color"
@@ -480,13 +477,13 @@ const ImageFramesTool = () => {
                   setFrameColor(hex);
                 }}
               />
+              <span className="text-xs font-medium text-foreground-secondary">
+                {style === 'double' ? 'Line color' : 'Frame color'}
+              </span>
             </div>
           )}
           {showMatPicker && (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-foreground">
-                {style === 'film' ? 'Sprocket color' : style === 'shadow' ? 'Backdrop (JPG)' : 'Mat color'}
-              </span>
+            <div className="flex items-center gap-2.5">
               <ColorPicker
                 value={matColor}
                 ariaLabel="Mat color"
@@ -496,13 +493,16 @@ const ImageFramesTool = () => {
                   setMatColor(hex);
                 }}
               />
+              <span className="text-xs font-medium text-foreground-secondary">
+                {style === 'film' ? 'Sprocket color' : style === 'shadow' ? 'Backdrop (JPG)' : 'Mat color'}
+              </span>
             </div>
           )}
         </div>
       )}
 
       {style !== 'film' && (
-        <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] gap-3 items-end pt-3 border-t border-border-subtle">
+        <div className="space-y-2 pt-3 border-t border-border-subtle">
           <div className="space-y-1">
             <label htmlFor="frame-caption" className="text-xs font-semibold text-foreground block">
               Caption (optional)
@@ -521,19 +521,23 @@ const ImageFramesTool = () => {
               }}
             />
           </div>
-          <ColorPicker
-            value={captionColor}
-            ariaLabel="Caption text color"
-            swatches={COLOR_SWATCHES}
-            onValueChange={(hex) => {
-              history.pushSnapshot();
-              setCaptionColor(hex);
-            }}
-          />
+          <div className="flex items-center gap-2.5">
+            <ColorPicker
+              value={captionColor}
+              ariaLabel="Caption text color"
+              swatches={COLOR_SWATCHES}
+              onValueChange={(hex) => {
+                history.pushSnapshot();
+                setCaptionColor(hex);
+              }}
+            />
+            <span className="text-xs font-medium text-foreground-secondary">Caption color</span>
+          </div>
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border-subtle">
+      <div className="pt-3 border-t border-border-subtle space-y-1.5">
+        <span className="text-xs font-semibold text-foreground block">Output format</span>
         <SegmentedControl
           value={outputMime}
           onValueChange={(fmt) => {
@@ -550,11 +554,6 @@ const ImageFramesTool = () => {
             { value: 'image/webp', label: 'WEBP' },
           ]}
         />
-        {modifiedCount > 0 && (
-          <Button type="button" variant="ghost" size="sm" onClick={handleResetSettings}>
-            Reset defaults
-          </Button>
-        )}
       </div>
     </div>
   );
@@ -590,7 +589,7 @@ const ImageFramesTool = () => {
       )}
 
       {sourceFile && previewUrl && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={isProcessing || undefined}
             aria-hidden={isProcessing || undefined}
@@ -682,34 +681,27 @@ const ImageFramesTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="img-frames-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize frame"
+              controlsId="img-frames-customize"
+              showReset={modifiedCount > 0}
+              onReset={handleResetSettings}
+              controls={customizeFields}
+              preview={
+                <div className="flex justify-center bg-surface-sunken rounded-lg p-3 sm:p-5 w-full">
+                  <canvas
+                    ref={previewCanvasRef}
+                    aria-label="Framed image live preview"
+                    className={`max-w-full w-auto h-auto rounded border border-border-subtle/60 ${
+                      customizeOpen && isMobile ? 'max-h-[28dvh]' : 'max-h-[360px]'
+                    }`}
+                  />
                 </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize frame"
-                description="Adjust border size, colors, caption, and format."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
-
-            <div className="p-4 sm:p-5 space-y-4">
+              }
+            >
               {!isMobile && styleButtons}
-
-              <div className="flex justify-center bg-surface-sunken rounded-lg p-5">
-                <canvas
-                  ref={previewCanvasRef}
-                  aria-label="Framed image live preview"
-                  className="max-h-[360px] max-w-full w-auto h-auto rounded border border-border-subtle/60"
-                />
-              </div>
 
               {style === 'shadow' && outputMime !== 'image/jpeg' && (
                 <p className="text-xs text-muted-foreground">
@@ -724,7 +716,7 @@ const ImageFramesTool = () => {
                 </p>
               )}
               {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshResult && resultBlob && resultUrl && resultSnapshot && (

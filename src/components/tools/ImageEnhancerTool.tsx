@@ -10,8 +10,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
@@ -152,7 +152,7 @@ const ImageEnhancerTool = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [previewUrl, settings, outputMime]);
+  }, [previewUrl, settings, outputMime, customizeOpen, isMobile]);
 
   const handleFileSelected = (file: File) =>
     selectFile(file, ({ file: loaded }) => {
@@ -248,7 +248,7 @@ const ImageEnhancerTool = () => {
         />
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="space-y-3">
         <SliderField
           label="Skin smoothness"
           value={settings.smoothness}
@@ -277,8 +277,9 @@ const ImageEnhancerTool = () => {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-border-subtle">
-        <div className="flex flex-wrap items-center gap-4">
+      <div className="space-y-3 pt-3 border-t border-border-subtle">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-foreground block">Output format</span>
           <SegmentedControl
             value={outputMime}
             onValueChange={setOutputMime}
@@ -290,24 +291,17 @@ const ImageEnhancerTool = () => {
               { value: 'image/webp', label: 'WEBP' },
             ]}
           />
-          {outputMime !== 'image/png' && (
-            <div className="min-w-[160px]">
-              <SliderField
-                label="Quality"
-                value={Math.round(quality * 100)}
-                unit="%"
-                min={60}
-                max={100}
-                step={2}
-                onValueChange={(v) => setQuality(v / 100)}
-              />
-            </div>
-          )}
         </div>
-        {modifiedCount > 0 && (
-          <Button type="button" variant="ghost" size="sm" onClick={handleResetSettings}>
-            Reset defaults
-          </Button>
+        {outputMime !== 'image/png' && (
+          <SliderField
+            label="Quality"
+            value={Math.round(quality * 100)}
+            unit="%"
+            min={60}
+            max={100}
+            step={2}
+            onValueChange={(v) => setQuality(v / 100)}
+          />
         )}
       </div>
     </div>
@@ -344,7 +338,7 @@ const ImageEnhancerTool = () => {
       )}
 
       {sourceFile && previewUrl && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={isProcessing || undefined}
             aria-hidden={isProcessing || undefined}
@@ -424,36 +418,28 @@ const ImageEnhancerTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="img-enhance-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
-                </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize enhancement"
-                description="Fine-tune skin smoothing, tone sliders, and format."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
-
-            <div className="p-4 sm:p-5 space-y-4">
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize enhancement"
+              controlsId="img-enhance-customize"
+              showReset={modifiedCount > 0}
+              onReset={handleResetSettings}
+              controls={customizeFields}
+              preview={
+                <ImageCompareStage
+                  beforeUrl={previewUrl}
+                  canvasRef={previewCanvasRef}
+                  beforeLabel="Original"
+                  afterLabel="Enhanced"
+                  caption="Drag divider to compare Original vs Enhanced"
+                  compact={customizeOpen && isMobile}
+                  comparePct={comparePct}
+                  onComparePctChange={setComparePct}
+                />
+              }
+            >
               {!isMobile && presetButtons}
-
-              <ImageCompareStage
-                beforeUrl={previewUrl}
-                canvasRef={previewCanvasRef}
-                beforeLabel="Original"
-                afterLabel="Enhanced"
-                caption="Drag divider to compare Original vs Enhanced"
-                comparePct={comparePct}
-                onComparePctChange={setComparePct}
-              />
 
               {isResultStale && (
                 <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
@@ -462,7 +448,7 @@ const ImageEnhancerTool = () => {
                 </p>
               )}
               {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshResult && resultBlob && resultUrl && resultSnapshot && (

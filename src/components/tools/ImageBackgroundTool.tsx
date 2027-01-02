@@ -13,9 +13,9 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
+import { CustomizeToggle } from '@/components/ui/collapsible';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { AppDrawer } from '@/components/ui/drawer';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { SegmentedControl } from '@/components/ui/segmented';
@@ -491,6 +491,8 @@ const ImageBackgroundTool = () => {
     backdropHex,
     backdropBlur,
     bgPhotoUrl,
+    customizeOpen,
+    isMobile,
   ]);
 
   const handleFileSelected = (file: File) =>
@@ -627,7 +629,7 @@ const ImageBackgroundTool = () => {
   const customizeFields = (
     <div className="space-y-4">
       {removalMode === 'ai-portrait' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-3">
           <div
             onPointerDown={beginGestureCapture}
             onPointerUp={endGestureCapture}
@@ -677,7 +679,7 @@ const ImageBackgroundTool = () => {
         </div>
       ) : (
         <div className="space-y-3">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-3">
             <div
               onPointerDown={beginGestureCapture}
               onPointerUp={endGestureCapture}
@@ -834,7 +836,7 @@ const ImageBackgroundTool = () => {
       )}
 
       {sourceFile && previewUrl && dims.w > 0 && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={isProcessing || undefined}
             aria-hidden={isProcessing || undefined}
@@ -927,25 +929,54 @@ const ImageBackgroundTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="img-bg-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
-                </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize cutout"
-                description="Threshold, feather, blur intensity, and output format."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
-
-            <div className="p-4 sm:p-5 space-y-4">
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize cutout"
+              controlsId="img-bg-customize"
+              showReset={modifiedCount > 0}
+              onReset={handleResetSettings}
+              controls={customizeFields}
+              preview={
+                <ImageCompareStage
+                  beforeUrl={previewUrl}
+                  canvasRef={previewCanvasRef}
+                  beforeLabel="Original"
+                  afterLabel={backdropMode === 'transparent' ? 'Cutout' : 'Replaced'}
+                  caption={
+                    eyedropperActive
+                      ? 'Click photo to pick color (Esc cancels)'
+                      : 'Drag divider to compare'
+                  }
+                  compact={customizeOpen && isMobile}
+                  comparePct={comparePct}
+                  onComparePctChange={setComparePct}
+                  pickMode={eyedropperActive}
+                  onPickPoint={handleEyedropperPick}
+                  toolbarLeft={
+                    <ActionTooltip
+                      label={
+                        eyedropperActive
+                          ? 'Cancel eyedropper'
+                          : 'Pick backdrop color from photo'
+                      }
+                    >
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant={eyedropperActive ? 'default' : 'outline'}
+                        aria-label="Pick backdrop color from photo"
+                        aria-pressed={eyedropperActive}
+                        disabled={isProcessing}
+                        onClick={() => setEyedropperActive((v) => !v)}
+                      >
+                        <Pipette className="size-4" />
+                      </Button>
+                    </ActionTooltip>
+                  }
+                />
+              }
+            >
               {aiLoading && (
                 <div className="flex items-center gap-2 text-xs font-mono text-muted-foreground">
                   <Loader2 className="size-4 animate-spin text-primary shrink-0" />
@@ -953,7 +984,6 @@ const ImageBackgroundTool = () => {
                 </div>
               )}
 
-              {/* Cutout & Backdrop Controls */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <SegmentedControl
                   value={removalMode}
@@ -1067,43 +1097,6 @@ const ImageBackgroundTool = () => {
                 </div>
               )}
 
-              <ImageCompareStage
-                beforeUrl={previewUrl}
-                canvasRef={previewCanvasRef}
-                beforeLabel="Original"
-                afterLabel={backdropMode === 'transparent' ? 'Cutout' : 'Replaced'}
-                caption={
-                  eyedropperActive
-                    ? 'Click photo to pick color (Esc cancels)'
-                    : 'Drag divider to compare'
-                }
-                comparePct={comparePct}
-                onComparePctChange={setComparePct}
-                pickMode={eyedropperActive}
-                onPickPoint={handleEyedropperPick}
-                toolbarLeft={
-                  <ActionTooltip
-                    label={
-                      eyedropperActive
-                        ? 'Cancel eyedropper'
-                        : 'Pick backdrop color from photo'
-                    }
-                  >
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant={eyedropperActive ? 'default' : 'outline'}
-                      aria-label="Pick backdrop color from photo"
-                      aria-pressed={eyedropperActive}
-                      disabled={isProcessing}
-                      onClick={() => setEyedropperActive((v) => !v)}
-                    >
-                      <Pipette className="size-4" />
-                    </Button>
-                  </ActionTooltip>
-                }
-              />
-
               {transparentPct > 98 && (
                 <p role="status" className="inline-flex items-start gap-1.5 text-xs font-medium text-warning-ink">
                   <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
@@ -1124,7 +1117,7 @@ const ImageBackgroundTool = () => {
               )}
 
               {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshResult && resultBlob && resultUrl && resultSnapshot && (

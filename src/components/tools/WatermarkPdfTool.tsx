@@ -19,8 +19,8 @@ import { NumberField } from '@/components/ui/number-field';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
@@ -37,7 +37,6 @@ import {
 } from '@/lib/pdfPageRanges';
 import { hexToPdfRgb } from '@/lib/pdfLibHelpers';
 import { useObjectUrl } from '@/lib/useObjectUrl';
-import { useIsMobile } from '@/lib/useIsMobile';
 import { useToolJob } from '@/lib/useToolJob';
 import {
   clampWatermarkFontPt,
@@ -146,7 +145,7 @@ const WatermarkPdfTool = () => {
   const [resizingActive, setResizingActive] = useState(false);
   const [sizeDraft, setSizeDraft] = useState<string | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const isMobile = useIsMobile();
+  const [previewStageWidth, setPreviewStageWidth] = useState(280);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -624,9 +623,22 @@ const WatermarkPdfTool = () => {
     setBoard({ items: [INITIAL_CONFIG], past: [] });
   };
 
-  const previewFontPx = Math.max(10, Math.round((cfg.fontSize / Math.max(300, pageSizePt.w)) * 280));
+  const previewFontPx = Math.max(8, Math.round((cfg.fontSize / Math.max(300, pageSizePt.w)) * previewStageWidth));
   const currentInRange = resolvedScope.pages.includes(currentPage);
   const hasFreshResult = Boolean(job.snapshot && !job.isStale);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const syncWidth = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 40) setPreviewStageWidth(w);
+    };
+    syncWidth();
+    const ro = new ResizeObserver(syncWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [previewThumb.url, customizeOpen, hasFreshResult]);
   const modifiedCustomCount =
     (cfg.wmType !== INITIAL_CONFIG.wmType ? 1 : 0) +
     (cfg.placement !== INITIAL_CONFIG.placement ? 1 : 0) +
@@ -670,7 +682,7 @@ const WatermarkPdfTool = () => {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-3">
         <SliderField
           label="Rotation"
           min={-180}
@@ -753,12 +765,6 @@ const WatermarkPdfTool = () => {
         onChange={setPageScope}
         onClearError={() => job.setError('')}
       />
-
-      <div className="flex justify-end pt-2 border-t border-border-subtle">
-        <Button type="button" variant="ghost" size="sm" onClick={handleResetSettings}>
-          Reset defaults
-        </Button>
-      </div>
     </div>
   );
 
@@ -793,7 +799,7 @@ const WatermarkPdfTool = () => {
       {!sourceFile && job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
 
       {sourceFile && pageCount > 0 && (
-        <div className="relative border border-border-subtle rounded-xl bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative border border-border-subtle rounded-xl bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={job.processing || undefined}
             aria-hidden={job.processing || undefined}
@@ -883,51 +889,26 @@ const WatermarkPdfTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="watermark-customize-panel">
-                <div className="px-4 py-4 sm:px-5 bg-surface-subtle/45">{customizeContent}</div>
-              </CollapsiblePanel>
-            )}
-
-            {/* Preview + Quick Stamp Bar (hidden once fresh result replaces it) */}
-            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && !hasFreshResult)) && (
-              <div className="bg-surface-sunken/55 p-4 sm:p-5 space-y-4">
-                {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
-                {job.snapshot && job.isStale && (
-                  <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
-                    <AlertTriangle className="size-3.5 shrink-0" />
-                    Watermark settings changed. Apply again to refresh the download.
-                  </p>
-                )}
-
-                {previewThumb.url && !hasFreshResult && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs text-muted-foreground">
-                        {cfg.placement === 'tiled'
-                          ? `Tiled grid (${previewTileGrid.cols}×${previewTileGrid.rows})`
-                          : 'Drag to move · Top handle rotates'}
-                      </span>
-                      <span className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums shrink-0">
-                        {currentPage} / {pageCount}
-                      </span>
-                    </div>
-
-                    {!currentInRange && (
-                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        <span>Page {currentPage} is excluded under Customize and will export untouched.</span>
-                      </p>
-                    )}
-
-                    <div className="relative flex justify-center items-center bg-surface-sunken rounded-lg px-12 sm:px-14 py-6 sm:py-8">
+            {/* Preview + Quick Stamp Bar (stays open while Customize inspector is active) */}
+            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && (customizeOpen || !hasFreshResult))) && (
+              <LiveCustomizeLayout
+                open={customizeOpen}
+                onOpenChange={setCustomizeOpen}
+                title="Customize watermark"
+                controlsId="watermark-customize-panel"
+                onReset={handleResetSettings}
+                showReset={modifiedCustomCount > 0}
+                mobilePreviewClassName="items-center"
+                preview={
+                  previewThumb.url && (customizeOpen || !hasFreshResult) ? (
+                    <div className="relative flex w-full justify-center items-center bg-surface-sunken rounded-lg px-11 sm:px-14 py-3 sm:py-6 md:py-8">
                 {pageCount > 1 && (
                   <button
                     type="button"
                     disabled={pageLoading || currentPage <= 1}
                     onClick={() => handlePageChange(currentPage - 1)}
                     aria-label="Previous page"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                    className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <ChevronLeft className="size-4 sm:size-5" />
                   </button>
@@ -939,7 +920,9 @@ const WatermarkPdfTool = () => {
                   <img
                     src={previewThumb.url}
                     alt={`PDF page ${currentPage} watermark preview`}
-                    className="max-h-[420px] max-w-full w-auto block rounded border border-border pointer-events-none"
+                    className={`max-w-full w-auto block rounded border border-border pointer-events-none ${
+                      customizeOpen ? 'max-h-[28dvh] md:max-h-[420px]' : 'max-h-[420px]'
+                    }`}
                   />
                   {cfg.placement === 'tiled' ? (
                     <div
@@ -1081,116 +1064,142 @@ const WatermarkPdfTool = () => {
                     disabled={pageLoading || currentPage >= pageCount}
                     onClick={() => handlePageChange(currentPage + 1)}
                     aria-label="Next page"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <ChevronRight className="size-4 sm:size-5" />
                   </button>
                 )}
-              </div>
-              {cfg.placement === 'tiled' && (
-                <p className="text-center text-xs text-muted-foreground">
-                  Tiled grid ({previewTileGrid.cols}×{previewTileGrid.rows} safe inset across page)
-                </p>
-              )}
+                    </div>
+                  ) : null
+                }
+                controls={customizeContent}
+              >
+                {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
+                {job.snapshot && job.isStale && (
+                  <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
+                    <AlertTriangle className="size-3.5 shrink-0" />
+                    Watermark settings changed. Apply again to refresh the download.
+                  </p>
+                )}
 
-              {/* Quick watermark text / logo inputs right beneath the preview */}
-              <div className="space-y-3 pt-3 border-t border-border-subtle">
-                <SegmentedControl
-                  value={cfg.wmType}
-                  onValueChange={(nextType) => commitConfig((prev) => ({ ...prev, wmType: nextType }))}
-                  ariaLabel="Watermark type"
-                  size="sm"
-                  options={[
-                    { value: 'text', label: 'Text' },
-                    { value: 'image', label: 'Image / Logo' },
-                  ]}
-                />
+                {previewThumb.url && (customizeOpen || !hasFreshResult) && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {cfg.placement === 'tiled'
+                          ? `Tiled grid (${previewTileGrid.cols}×${previewTileGrid.rows})`
+                          : 'Drag to move · Top handle rotates'}
+                      </span>
+                      <span className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums shrink-0">
+                        {currentPage} / {pageCount}
+                      </span>
+                    </div>
 
-                {cfg.wmType === 'text' ? (
-                  <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] sm:grid-cols-12 gap-3 items-end">
-                    <div className="col-span-2 sm:col-span-6 space-y-1">
-                      <label htmlFor="pdf-wm-text" className="text-xs font-semibold text-foreground block">
-                        Watermark text
-                      </label>
-                      <Input
-                        id="pdf-wm-text"
-                        type="text"
-                        maxLength={60}
-                        value={cfg.wmText}
-                        onChange={(e) => setLiveConfig((prev) => ({ ...prev, wmText: e.target.value }))}
-                        placeholder="CONFIDENTIAL"
-                        className="font-mono text-sm"
+                    {!currentInRange && (
+                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
+                        <AlertTriangle className="size-3.5 shrink-0" />
+                        <span>Page {currentPage} is excluded under Customize and will export untouched.</span>
+                      </p>
+                    )}
+
+                    {/* Quick watermark text / logo inputs right beneath the preview */}
+                    <div className="space-y-3 pt-3 border-t border-border-subtle">
+                      <SegmentedControl
+                        value={cfg.wmType}
+                        onValueChange={(nextType) => commitConfig((prev) => ({ ...prev, wmType: nextType }))}
+                        ariaLabel="Watermark type"
+                        size="sm"
+                        options={[
+                          { value: 'text', label: 'Text' },
+                          { value: 'image', label: 'Image / Logo' },
+                        ]}
                       />
+
+                      {cfg.wmType === 'text' ? (
+                        <div className="grid grid-cols-2 lg:grid-cols-12 gap-3 items-end">
+                          <div className="col-span-2 lg:col-span-6 space-y-1">
+                            <label htmlFor="pdf-wm-text" className="text-xs font-semibold text-foreground block">
+                              Watermark text
+                            </label>
+                            <Input
+                              id="pdf-wm-text"
+                              type="text"
+                              maxLength={60}
+                              value={cfg.wmText}
+                              onChange={(e) => setLiveConfig((prev) => ({ ...prev, wmText: e.target.value }))}
+                              placeholder="CONFIDENTIAL"
+                              className="font-mono text-sm"
+                            />
+                          </div>
+                          <div className="col-span-1 lg:col-span-3 space-y-1 min-w-[120px]">
+                            <div className="flex items-center gap-1">
+                              <label htmlFor="pdf-wm-size" className="text-xs font-semibold text-foreground">
+                                Size
+                              </label>
+                              <HelpTooltip
+                                label="Font size limits"
+                                text="4 pt to 500 pt. You can also drag the bottom-right corner handle."
+                              />
+                            </div>
+                            <NumberField
+                              id="pdf-wm-size"
+                              value={sizeDraft !== null ? Number(sizeDraft) || cfg.fontSize : cfg.fontSize}
+                              min={4}
+                              max={500}
+                              unit="pt"
+                              ariaLabel="Watermark font size"
+                              className="w-full"
+                              onValueChange={(val) => {
+                                setSizeDraft(null);
+                                setLiveConfig((prev) => ({
+                                  ...prev,
+                                  fontSize: clampWatermarkFontPt(val, 4, 500),
+                                }));
+                              }}
+                            />
+                          </div>
+                          <div className="col-span-1 lg:col-span-3 space-y-1 min-w-[116px]">
+                            <span className="text-xs font-semibold text-foreground block">Color</span>
+                            <ColorPicker
+                              value={cfg.colorHex}
+                              swatches={COLOR_SWATCHES}
+                              onValueChange={(hex) => commitConfig((prev) => ({ ...prev, colorHex: hex }))}
+                              ariaLabel="Watermark color"
+                              className="w-full"
+                            />
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap items-center justify-between gap-3 py-1">
+                          <span className="text-xs font-mono text-muted-foreground truncate">
+                            {logoFile ? logoFile.name : 'Upload PNG, JPG, or WebP watermark logo'}
+                          </span>
+                          <input
+                            ref={logoInputRef}
+                            type="file"
+                            accept="image/*,.png,.jpg,.jpeg,.webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              if (f) handleLogoSelected(f);
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => logoInputRef.current?.click()}
+                          >
+                            <ImagePlus className="size-4" />
+                            {logoFile ? 'Change logo' : 'Choose logo'}
+                          </Button>
+                        </div>
+                      )}
                     </div>
-                    <div className="col-span-1 sm:col-span-3 space-y-1 min-w-0">
-                      <div className="flex items-center gap-1">
-                        <label htmlFor="pdf-wm-size" className="text-xs font-semibold text-foreground">
-                          Size
-                        </label>
-                        <HelpTooltip
-                          label="Font size limits"
-                          text="4 pt to 500 pt. You can also drag the bottom-right corner handle."
-                        />
-                      </div>
-                      <NumberField
-                        id="pdf-wm-size"
-                        value={sizeDraft !== null ? Number(sizeDraft) || cfg.fontSize : cfg.fontSize}
-                        min={4}
-                        max={500}
-                        unit="pt"
-                        ariaLabel="Watermark font size"
-                        className="w-full"
-                        onValueChange={(val) => {
-                          setSizeDraft(null);
-                          setLiveConfig((prev) => ({
-                            ...prev,
-                            fontSize: clampWatermarkFontPt(val, 4, 500),
-                          }));
-                        }}
-                      />
-                    </div>
-                    <div className="col-span-1 sm:col-span-3 space-y-1 min-w-0">
-                      <span className="text-xs font-semibold text-foreground block">Color</span>
-                      <ColorPicker
-                        value={cfg.colorHex}
-                        swatches={COLOR_SWATCHES}
-                        onValueChange={(hex) => commitConfig((prev) => ({ ...prev, colorHex: hex }))}
-                        ariaLabel="Watermark color"
-                        className="w-full"
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap items-center justify-between gap-3 py-1">
-                    <span className="text-xs font-mono text-muted-foreground truncate">
-                      {logoFile ? logoFile.name : 'Upload PNG, JPG, or WebP watermark logo'}
-                    </span>
-                    <input
-                      ref={logoInputRef}
-                      type="file"
-                      accept="image/*,.png,.jpg,.jpeg,.webp"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        e.target.value = '';
-                        if (f) handleLogoSelected(f);
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => logoInputRef.current?.click()}
-                    >
-                      <ImagePlus className="size-4" />
-                      {logoFile ? 'Change logo' : 'Choose logo'}
-                    </Button>
                   </div>
                 )}
-              </div>
-                  </div>
-                )}
-              </div>
+              </LiveCustomizeLayout>
             )}
 
             {/* Distinct Output Stage */}
@@ -1247,17 +1256,6 @@ const WatermarkPdfTool = () => {
             }}
           />
         </div>
-      )}
-
-      {isMobile && (
-        <AppDrawer
-          open={customizeOpen}
-          onOpenChange={setCustomizeOpen}
-          title="Customize watermark"
-          description="Set placement preset, rotation, opacity, and target pages."
-        >
-          {customizeContent}
-        </AppDrawer>
       )}
     </div>
   );

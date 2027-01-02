@@ -10,8 +10,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip } from '@/components/ui/tooltip';
@@ -114,7 +114,7 @@ const ImageFiltersTool = () => {
     return () => {
       cancelled = true;
     };
-  }, [previewUrl, filterCss, pixelate]);
+  }, [previewUrl, filterCss, pixelate, customizeOpen, isMobile]);
 
   const applyPreset = (name: FilterPreset) => {
     setActivePreset(name);
@@ -199,7 +199,7 @@ const ImageFiltersTool = () => {
           {presetButtons}
         </div>
       )}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div className="space-y-3">
         {[
           { label: 'Grayscale', val: grayscale, min: 0, max: 100, unit: '%', set: setGrayscale },
           { label: 'Brightness', val: brightness, min: 50, max: 150, unit: '%', set: setBrightness },
@@ -223,7 +223,8 @@ const ImageFiltersTool = () => {
         ))}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-border-subtle">
+      <div className="pt-3 border-t border-border-subtle space-y-1.5">
+        <span className="text-xs font-semibold text-foreground block">Output format</span>
         <SegmentedControl
           value={outputMime}
           onValueChange={setOutputMime}
@@ -235,19 +236,6 @@ const ImageFiltersTool = () => {
             { value: 'image/webp', label: 'WEBP' },
           ]}
         />
-        {modifiedCount > 0 && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              applyPreset('normal');
-              setOutputMime('image/png');
-            }}
-          >
-            Reset defaults
-          </Button>
-        )}
       </div>
     </div>
   );
@@ -283,7 +271,7 @@ const ImageFiltersTool = () => {
       )}
 
       {sourceFile && previewUrl && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={isProcessing || undefined}
             aria-hidden={isProcessing || undefined}
@@ -363,34 +351,30 @@ const ImageFiltersTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="img-filters-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize filters"
+              controlsId="img-filters-customize"
+              showReset={modifiedCount > 0}
+              onReset={() => {
+                applyPreset('normal');
+                setOutputMime('image/png');
+              }}
+              controls={customizeFields}
+              preview={
+                <div className="flex justify-center bg-surface-sunken rounded-lg p-3 sm:p-4 w-full">
+                  <canvas
+                    ref={previewCanvasRef}
+                    aria-label="Live filtered image preview"
+                    className={`max-w-full w-auto h-auto rounded border border-border-subtle shadow-sm ${
+                      customizeOpen && isMobile ? 'max-h-[28dvh]' : 'max-h-[380px]'
+                    }`}
+                  />
                 </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize filters"
-                description="Fine-tune color sliders and output format."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
-
-            <div className="p-4 sm:p-5 space-y-4">
+              }
+            >
               {!isMobile && presetButtons}
-
-              <div className="flex justify-center bg-surface-sunken rounded-lg p-4">
-                <canvas
-                  ref={previewCanvasRef}
-                  aria-label="Live filtered image preview"
-                  className="max-h-[380px] max-w-full w-auto h-auto rounded border border-border-subtle shadow-sm"
-                />
-              </div>
 
               {isResultStale && (
                 <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
@@ -399,7 +383,7 @@ const ImageFiltersTool = () => {
                 </p>
               )}
               {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshResult && resultBlob && resultUrl && resultSnapshot && (

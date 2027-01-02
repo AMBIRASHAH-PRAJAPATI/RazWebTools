@@ -14,8 +14,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { ColorPicker } from '@/components/ui/color-picker';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { NumberField } from '@/components/ui/number-field';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
@@ -390,7 +390,7 @@ const ImageTransformTool = () => {
 
   const customizeFields = (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+      <div className="space-y-3">
         <div
           onPointerDown={history.beginGesture}
           onPointerUp={history.endGesture}
@@ -447,7 +447,7 @@ const ImageTransformTool = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-border-subtle">
+      <div className="space-y-3 pt-3 border-t border-border-subtle">
         <div
           onPointerDown={history.beginGesture}
           onPointerUp={history.endGesture}
@@ -608,7 +608,7 @@ const ImageTransformTool = () => {
       )}
 
       {sourceFile && previewUrl && (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={isProcessing || undefined}
             aria-hidden={isProcessing || undefined}
@@ -702,25 +702,78 @@ const ImageTransformTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="img-transform-customize">
-                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
-                  {customizeFields}
-                </div>
-              </CollapsiblePanel>
-            )}
-            {isMobile && (
-              <AppDrawer
-                open={customizeOpen}
-                onOpenChange={setCustomizeOpen}
-                title="Customize transform"
-                description="Fine-tune rotation, rounded corners, padding, border, and format."
-              >
-                {customizeFields}
-              </AppDrawer>
-            )}
+            <LiveCustomizeLayout
+              open={customizeOpen}
+              onOpenChange={setCustomizeOpen}
+              title="Customize transform"
+              controlsId="img-transform-customize"
+              showReset={modifiedCount > 0}
+              onReset={handleResetSettings}
+              controls={customizeFields}
+              preview={
+                <div className="flex justify-center bg-surface-sunken rounded-lg px-6 py-12 overflow-hidden w-full">
+                  <div
+                    ref={previewRef}
+                    tabIndex={0}
+                    onKeyDown={handleStageKeyDown}
+                    role="application"
+                    aria-label="Interactive rotate preview. Use Left/Right arrow keys or [ and ] to rotate; hold Shift for 15 degree steps."
+                    style={{ transform: `rotate(${rotation}deg)` }}
+                    className={`relative inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      isRotating ? '' : 'transition-transform duration-100'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onPointerDown={handleRotatePointerDown}
+                      onPointerMove={handleRotatePointerMove}
+                      onPointerUp={handleRotatePointerUp}
+                      onPointerCancel={handleRotatePointerUp}
+                      aria-label="Drag to rotate image"
+                      className="absolute -top-12 left-1/2 -translate-x-1/2 z-10 size-11 rounded-full bg-card border border-primary text-foreground shadow-sm flex items-center justify-center cursor-grab active:cursor-grabbing touch-none hover:bg-primary hover:text-primary-foreground transition-colors"
+                    >
+                      <RotateCw className="size-4" />
+                    </button>
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-2 left-1/2 -translate-x-1/2 w-px h-2 bg-primary/80 pointer-events-none"
+                    />
 
-            <div className="p-4 sm:p-5 space-y-4">
+                    <div
+                      style={{
+                        borderRadius: circleCrop
+                          ? '9999px'
+                          : `${previewInnerR + previewBorderPx + previewStrokePx}px`,
+                        padding: previewBorderPx > 0 ? `${previewBorderPx}px` : undefined,
+                        backgroundColor: previewBorderPx > 0 ? borderColor : undefined,
+                        border: previewStrokePx > 0 ? `${previewStrokePx}px solid ${strokeColor}` : undefined,
+                      }}
+                      className={`flex items-center justify-center ring-1 ${
+                        isRotating ? 'ring-primary' : 'ring-dashed ring-border-strong'
+                      } ${circleCrop ? 'w-[180px] h-[180px] sm:w-[220px] sm:h-[220px] aspect-square box-content' : ''}`}
+                    >
+                      <img
+                        ref={previewImgRef}
+                        src={previewUrl}
+                        alt="Transform preview"
+                        draggable={false}
+                        style={{
+                          borderRadius: circleCrop ? '9999px' : `${previewInnerR}px`,
+                          transform: `scaleX(${flipH ? -1 : 1}) scaleY(${flipV ? -1 : 1})`,
+                        }}
+                        className={
+                          circleCrop
+                            ? 'w-full h-full object-cover pointer-events-none'
+                            : customizeOpen && isMobile
+                              ? 'max-h-[20dvh] max-w-[180px] w-auto h-auto block pointer-events-none'
+                              : 'max-h-[240px] max-w-[240px] w-auto h-auto block pointer-events-none'
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              }
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5">
                   <Button
@@ -802,66 +855,6 @@ const ImageTransformTool = () => {
                 </span>
               </div>
 
-              <div className="flex justify-center bg-surface-sunken rounded-lg px-8 py-14 overflow-hidden">
-                <div
-                  ref={previewRef}
-                  tabIndex={0}
-                  onKeyDown={handleStageKeyDown}
-                  role="application"
-                  aria-label="Interactive rotate preview. Use Left/Right arrow keys or [ and ] to rotate; hold Shift for 15 degree steps."
-                  style={{ transform: `rotate(${rotation}deg)` }}
-                  className={`relative inline-flex items-center justify-center rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                    isRotating ? '' : 'transition-transform duration-100'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onPointerDown={handleRotatePointerDown}
-                    onPointerMove={handleRotatePointerMove}
-                    onPointerUp={handleRotatePointerUp}
-                    onPointerCancel={handleRotatePointerUp}
-                    aria-label="Drag to rotate image"
-                    className="absolute -top-12 left-1/2 -translate-x-1/2 z-10 size-11 rounded-full bg-card border border-primary text-foreground shadow-sm flex items-center justify-center cursor-grab active:cursor-grabbing touch-none hover:bg-primary hover:text-primary-foreground transition-colors"
-                  >
-                    <RotateCw className="size-4" />
-                  </button>
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-2 left-1/2 -translate-x-1/2 w-px h-2 bg-primary/80 pointer-events-none"
-                  />
-
-                  <div
-                    style={{
-                      borderRadius: circleCrop
-                        ? '9999px'
-                        : `${previewInnerR + previewBorderPx + previewStrokePx}px`,
-                      padding: previewBorderPx > 0 ? `${previewBorderPx}px` : undefined,
-                      backgroundColor: previewBorderPx > 0 ? borderColor : undefined,
-                      border: previewStrokePx > 0 ? `${previewStrokePx}px solid ${strokeColor}` : undefined,
-                    }}
-                    className={`flex items-center justify-center ring-1 ${
-                      isRotating ? 'ring-primary' : 'ring-dashed ring-border-strong'
-                    } ${circleCrop ? 'w-[220px] h-[220px] aspect-square box-content' : ''}`}
-                  >
-                    <img
-                      ref={previewImgRef}
-                      src={previewUrl}
-                      alt="Transform preview"
-                      draggable={false}
-                      style={{
-                        borderRadius: circleCrop ? '9999px' : `${previewInnerR}px`,
-                        transform: `scaleX(${flipH ? -1 : 1}) scaleY(${flipV ? -1 : 1})`,
-                      }}
-                      className={
-                        circleCrop
-                          ? 'w-full h-full object-cover pointer-events-none'
-                          : 'max-h-[240px] max-w-[240px] w-auto h-auto block pointer-events-none'
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-
               {isFreeAngle && effectiveMime === 'image/jpeg' && (
                 <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
                   <AlertTriangle className="size-3.5 shrink-0" />
@@ -877,7 +870,7 @@ const ImageTransformTool = () => {
               )}
 
               {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
-            </div>
+            </LiveCustomizeLayout>
           </div>
 
           {hasFreshResult && resultBlob && resultUrl && resultSnapshot && (

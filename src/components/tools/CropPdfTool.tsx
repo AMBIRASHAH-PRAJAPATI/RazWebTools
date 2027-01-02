@@ -13,8 +13,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { SliderField } from '@/components/ui/slider';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay, type ProcessingStage } from '@/components/ui/processing-overlay';
 import { Spinner } from '@/components/ui/spinner';
@@ -29,7 +29,6 @@ import {
   type PdfPageScopeState,
 } from '@/lib/pdfPageRanges';
 import { useObjectUrl } from '@/lib/useObjectUrl';
-import { useIsMobile } from '@/lib/useIsMobile';
 import { useToolJob } from '@/lib/useToolJob';
 import CropCanvasOverlay from './CropCanvas';
 import { PdfOutputPreview, PdfPageScopeSelector } from './PdfPreviewBar';
@@ -72,7 +71,6 @@ const CropPdfTool = () => {
 
   const [pageScope, setPageScope] = useState<PdfPageScopeState>(() => createInitialPdfPageScope(1));
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const isMobile = useIsMobile();
   const [processingStage, setProcessingStage] = useState<ProcessingStage>('engine');
 
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
@@ -300,7 +298,7 @@ const CropPdfTool = () => {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="space-y-3">
         {([
           { key: 'top', label: 'Top margin' },
           { key: 'bottom', label: 'Bottom margin' },
@@ -330,12 +328,6 @@ const CropPdfTool = () => {
         onChange={setPageScope}
         onClearError={() => job.setError('')}
       />
-
-      <div className="flex justify-end pt-2 border-t border-border-subtle">
-        <Button type="button" variant="ghost" size="sm" onClick={handleResetMargins}>
-          Reset to 0%
-        </Button>
-      </div>
     </div>
   );
 
@@ -370,7 +362,7 @@ const CropPdfTool = () => {
           {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
         </div>
       ) : (
-        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={job.processing || undefined}
             aria-hidden={job.processing || undefined}
@@ -461,49 +453,25 @@ const CropPdfTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="crop-customize-panel">
-                <div className="px-4 py-4 sm:px-5 bg-surface-subtle/45">{customizeContent}</div>
-              </CollapsiblePanel>
-            )}
-
-            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && !hasFreshResult)) && (
-              <div className="bg-surface-sunken/55 p-4 sm:p-5 space-y-2.5">
-                {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
-                {job.snapshot && job.isStale && (
-                  <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
-                    <AlertTriangle className="size-3.5 shrink-0" />
-                    Margins or pages changed. Crop again to refresh the download.
-                  </p>
-                )}
-
-                {previewThumb.url && !hasFreshResult && (
-                  <>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
-                        <span className="truncate">Drag handles on the page to adjust crop</span>
-                        {pageLoading && <Spinner size="xs" className="text-foreground shrink-0" />}
-                      </div>
-                      <span className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums shrink-0">
-                        {currentPage} / {pageCount}
-                      </span>
-                    </div>
-
-                    {!currentIncluded && (
-                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        <span>Page {currentPage} is excluded under Customize and will not be cropped.</span>
-                      </p>
-                    )}
-
-                    <div className="relative flex items-center justify-center rounded-lg bg-surface-sunken px-12 sm:px-14 py-4 min-h-[280px]">
+            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && (customizeOpen || !hasFreshResult))) && (
+              <LiveCustomizeLayout
+                open={customizeOpen}
+                onOpenChange={setCustomizeOpen}
+                title="Customize crop"
+                controlsId="crop-customize-panel"
+                onReset={handleResetMargins}
+                showReset={modifiedCustomCount > 0}
+                mobilePreviewClassName="items-center"
+                preview={
+                  previewThumb.url && (customizeOpen || !hasFreshResult) ? (
+                    <div className="relative flex w-full items-center justify-center rounded-lg bg-surface-sunken px-11 sm:px-14 py-2 sm:py-4 md:min-h-[280px]">
                       {pageCount > 1 && (
                         <button
                           type="button"
                           disabled={pageLoading || currentPage <= 1}
                           onClick={() => handlePageChange(currentPage - 1)}
                           aria-label="Previous page"
-                          className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <ChevronLeft className="size-4 sm:size-5" />
                         </button>
@@ -518,7 +486,9 @@ const CropPdfTool = () => {
                         <img
                           src={previewThumb.url}
                           alt={`PDF page ${currentPage} crop preview`}
-                          className="max-h-[400px] max-w-full w-auto block"
+                          className={`max-w-full w-auto block ${
+                            customizeOpen ? 'max-h-[30dvh] md:max-h-[400px]' : 'max-h-[400px]'
+                          }`}
                         />
                         <CropCanvasOverlay
                           mediaWidth={1000}
@@ -548,15 +518,45 @@ const CropPdfTool = () => {
                           disabled={pageLoading || currentPage >= pageCount}
                           onClick={() => handlePageChange(currentPage + 1)}
                           aria-label="Next page"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
                         >
                           <ChevronRight className="size-4 sm:size-5" />
                         </button>
                       )}
                     </div>
+                  ) : null
+                }
+                controls={customizeContent}
+              >
+                {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
+                {job.snapshot && job.isStale && (
+                  <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
+                    <AlertTriangle className="size-3.5 shrink-0" />
+                    Margins or pages changed. Crop again to refresh the download.
+                  </p>
+                )}
+
+                {previewThumb.url && (customizeOpen || !hasFreshResult) && (
+                  <>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground min-w-0">
+                        <span className="truncate">Drag handles on the page to adjust crop</span>
+                        {pageLoading && <Spinner size="xs" className="text-foreground shrink-0" />}
+                      </div>
+                      <span className="rounded-md bg-surface-subtle px-2 py-0.5 font-mono text-xs font-semibold text-foreground tabular-nums shrink-0">
+                        {currentPage} / {pageCount}
+                      </span>
+                    </div>
+
+                    {!currentIncluded && (
+                      <p className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
+                        <AlertTriangle className="size-3.5 shrink-0" />
+                        <span>Page {currentPage} is excluded under Customize and will not be cropped.</span>
+                      </p>
+                    )}
                   </>
                 )}
-              </div>
+              </LiveCustomizeLayout>
             )}
 
             {hasFreshResult && job.snapshot && (
@@ -616,17 +616,6 @@ const CropPdfTool = () => {
             lastOutcome={lastOutcome}
           />
         </div>
-      )}
-
-      {isMobile && (
-        <AppDrawer
-          open={customizeOpen}
-          onOpenChange={setCustomizeOpen}
-          title="Customize crop"
-          description="Use margin presets, edge sliders, or pick target pages."
-        >
-          {customizeContent}
-        </AppDrawer>
       )}
     </div>
   );
