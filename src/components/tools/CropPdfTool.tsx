@@ -495,6 +495,7 @@ const CropPdfTool = () => {
                           mediaHeight={1000}
                           minSize={100}
                           disabled={busy}
+                          labelOverride={`${Math.round(previewCropPt.width)}×${Math.round(previewCropPt.height)} pt`}
                           crop={{
                             x: Math.round(margins.left * 10),
                             y: Math.round(margins.top * 10),

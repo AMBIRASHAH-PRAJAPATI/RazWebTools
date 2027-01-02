@@ -23,8 +23,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SliderField } from '@/components/ui/slider';
 import { SegmentedControl } from '@/components/ui/segmented';
-import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
-import { AppDrawer } from '@/components/ui/drawer';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
 import { FileDropzone } from '@/components/ui/dropzone';
 import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
@@ -32,7 +32,6 @@ import { toast } from '@/components/ui/toast';
 import { stripExtension, validateImageFile } from '@/lib/imageUtils';
 import { renderSinglePdfPagePreview, validatePdfFile } from '@/lib/pdfJsLoader';
 import { useObjectUrl } from '@/lib/useObjectUrl';
-import { useIsMobile } from '@/lib/useIsMobile';
 import { useToolJob } from '@/lib/useToolJob';
 import {
   PdfOutputPreview,
@@ -158,7 +157,6 @@ const SignPdfTool = () => {
   const [widthPct, setWidthPct] = useState(26);
   const [angleDeg, setAngleDeg] = useState(0);
   const [customizeOpen, setCustomizeOpen] = useState(false);
-  const isMobile = useIsMobile();
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
   const padRef = useRef<HTMLCanvasElement | null>(null);
@@ -804,7 +802,7 @@ const SignPdfTool = () => {
           Select a signature box on the page to fine-tune its size, rotation, and position.
         </p>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-3">
           <SliderField
             label="Width"
             min={12}
@@ -905,7 +903,7 @@ const SignPdfTool = () => {
       {!sourceFile && job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
 
       {sourceFile && pageCount > 0 && (
-        <div className="relative border border-border-subtle rounded-xl bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+        <div className="relative border border-border-subtle rounded-xl bg-card shadow-[var(--shadow-bench)] overflow-x-clip">
           <div
             inert={job.processing || undefined}
             aria-hidden={job.processing || undefined}
@@ -1021,15 +1019,179 @@ const SignPdfTool = () => {
               </div>
             </div>
 
-            {!isMobile && (
-              <CollapsiblePanel open={customizeOpen} id="sign-customize-panel">
-                <div className="px-4 py-4 sm:px-5 bg-surface-subtle/45">{customizeContent}</div>
-              </CollapsiblePanel>
-            )}
+            {/* Preview + Signature Builder (stays available while Customize inspector is active) */}
+            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && (customizeOpen || !hasFreshResult))) && (
+              <LiveCustomizeLayout
+                open={customizeOpen}
+                onOpenChange={setCustomizeOpen}
+                title="Adjust signature box"
+                controlsId="sign-customize-panel"
+                mobilePreviewClassName="items-center"
+                preview={
+                  previewThumb.url && (customizeOpen || !hasFreshResult) ? (
+                    <div className="relative overflow-hidden flex w-full items-center justify-center bg-surface-sunken rounded-lg px-11 sm:px-14 py-3 sm:py-6 md:py-8">
+                      <PdfPageSummaryDrawer
+                        open={summaryOpen}
+                        onOpenChange={setSummaryOpen}
+                        summaryLabel={signatureSummaryLabel}
+                        emptyLabel="No signature boxes placed yet."
+                        activePage={targetPage}
+                        entries={pageSummaryEntries}
+                        onJumpPage={handlePageChange}
+                        onClearPage={handleClearSpecificPage}
+                      />
 
-            {/* Preview + Signature Builder (hidden when fresh result is displayed) */}
-            {(job.error || (job.snapshot && job.isStale) || (previewThumb.url && !hasFreshResult)) && (
-              <div className="bg-surface-sunken/55 p-4 sm:p-5 space-y-4">
+                      {pageCount > 1 && (
+                        <button
+                          type="button"
+                          disabled={pageLoading || targetPage <= 1}
+                          onClick={() => handlePageChange(targetPage - 1)}
+                          aria-label="Previous page"
+                          className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          <ChevronLeft className="size-4 sm:size-5" />
+                        </button>
+                      )}
+
+                      <div
+                        ref={stageRef}
+                        onPointerDown={handleStageClick}
+                        className="relative inline-block max-w-[360px] bg-white rounded shadow-sm cursor-crosshair select-none touch-none"
+                      >
+                        <img
+                          src={previewThumb.url}
+                          alt={`PDF page ${targetPage} signature placement`}
+                          className={`max-w-full w-auto block rounded border border-border pointer-events-none ${
+                            customizeOpen ? 'max-h-[28dvh] md:max-h-[420px]' : 'max-h-[420px]'
+                          }`}
+                        />
+                        {currentPageSignatures.map((sig) => {
+                          const isSelected = sig.id === selectedSigId;
+                          const sigPreview = sig.dataUrl;
+                          return (
+                            <div
+                              key={sig.id}
+                              role="button"
+                              tabIndex={0}
+                              aria-label={`Signature box on page ${targetPage}`}
+                              onPointerDown={(e) => beginOverlayDrag('move', sig, e)}
+                              onPointerMove={moveOverlayDrag}
+                              onPointerUp={endOverlayDrag}
+                              onPointerCancel={endOverlayDrag}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Delete' || e.key === 'Backspace') {
+                                  e.preventDefault();
+                                  pushHistory(signatures.filter((s) => s.id !== sig.id));
+                                  if (selectedSigId === sig.id) setSelectedSigId(null);
+                                }
+                              }}
+                              style={{
+                                left: `${sig.posXPct}%`,
+                                top: `${sig.posYPct}%`,
+                                width: `${sig.widthPct}%`,
+                                transform: `translate(-50%, -50%) rotate(${-sig.angleDeg}deg)`,
+                              }}
+                              className={`absolute border-2 rounded px-1 py-0.5 flex items-center justify-center min-h-[28px] cursor-grab active:cursor-grabbing touch-none ${
+                                isSelected
+                                  ? 'border-solid border-primary bg-primary/15 ring-2 ring-primary/40'
+                                  : 'border-dashed border-foreground/60 bg-primary/10'
+                              }`}
+                            >
+                              {isSelected && sig.dataUrl && (
+                                <button
+                                  type="button"
+                                  aria-label="Copy signature"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleCopySignature(sig);
+                                  }}
+                                  className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-card text-foreground border-2 border-foreground shadow flex items-center justify-center cursor-pointer hover:bg-secondary z-10 after:absolute after:-inset-2 after:content-['']"
+                                  title="Copy signature to paste elsewhere"
+                                >
+                                  {justCopiedId === sig.id ? (
+                                    <Check className="w-3.5 h-3.5 text-success-ink" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              )}
+                              {isSelected && (
+                                <button
+                                  type="button"
+                                  aria-label="Delete signature box"
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleDeleteBox(sig.id);
+                                  }}
+                                  className="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-destructive text-destructive-foreground border-2 border-white shadow flex items-center justify-center cursor-pointer hover:brightness-95 z-10 after:absolute after:-inset-2 after:content-['']"
+                                  title="Delete signature box"
+                                >
+                                  <X className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {isSelected && (
+                                <button
+                                  type="button"
+                                  aria-label={`Rotate signature (${sig.angleDeg}°)`}
+                                  onPointerDown={(e) => beginOverlayDrag('rotate', sig, e)}
+                                  onPointerMove={moveOverlayDrag}
+                                  onPointerUp={endOverlayDrag}
+                                  onPointerCancel={endOverlayDrag}
+                                  className="absolute -top-8 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-primary text-primary-foreground border border-foreground shadow flex items-center justify-center cursor-grab active:cursor-grabbing touch-none after:absolute after:-inset-2 after:content-['']"
+                                  title={`Drag to rotate signature (${sig.angleDeg}°)`}
+                                >
+                                  <RotateCw className="w-3.5 h-3.5" />
+                                </button>
+                              )}
+                              {sigPreview ? (
+                                <img
+                                  src={sigPreview}
+                                  alt="Live signature preview"
+                                  className="w-full h-auto object-contain pointer-events-none"
+                                />
+                              ) : (
+                                <span className="max-w-full truncate text-[9px] sm:text-[10px] leading-none font-mono font-semibold text-neutral-900 pointer-events-none px-0.5">
+                                  Sign<span className="hidden sm:inline">ature</span>
+                                </span>
+                              )}
+                              {isSelected && (
+                                <span
+                                  role="slider"
+                                  aria-label="Resize signature width"
+                                  aria-valuemin={12}
+                                  aria-valuemax={65}
+                                  aria-valuenow={sig.widthPct}
+                                  onPointerDown={(e) => beginOverlayDrag('resize', sig, e)}
+                                  onPointerMove={moveOverlayDrag}
+                                  onPointerUp={endOverlayDrag}
+                                  onPointerCancel={endOverlayDrag}
+                                  className="absolute -bottom-2.5 -right-2.5 w-6 h-6 rounded-full bg-primary border-2 border-foreground shadow cursor-nwse-resize flex items-center justify-center touch-none after:absolute after:-inset-2.5 after:content-['']"
+                                  title="Drag corner to resize signature"
+                                />
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+
+                      {pageCount > 1 && (
+                        <button
+                          type="button"
+                          disabled={pageLoading || targetPage >= pageCount}
+                          onClick={() => handlePageChange(targetPage + 1)}
+                          aria-label="Next page"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-9 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
+                        >
+                          <ChevronRight className="size-4 sm:size-5" />
+                        </button>
+                      )}
+                    </div>
+                  ) : null
+                }
+                controls={customizeContent}
+              >
                 {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
                 {job.snapshot && job.isStale && (
                   <p role="status" className="inline-flex items-center gap-1.5 text-xs font-medium text-warning-ink">
@@ -1038,8 +1200,8 @@ const SignPdfTool = () => {
                   </p>
                 )}
 
-                {previewThumb.url && !hasFreshResult && (
-                  <div className="space-y-3">
+                {previewThumb.url && (customizeOpen || !hasFreshResult) && (
+                  <div className="space-y-4">
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         <span className="text-xs text-muted-foreground truncate">
@@ -1057,314 +1219,156 @@ const SignPdfTool = () => {
                       </span>
                     </div>
 
-              <div className="relative overflow-hidden flex items-center justify-center bg-surface-sunken rounded-lg px-12 sm:px-14 py-6 sm:py-8">
-                <PdfPageSummaryDrawer
-                  open={summaryOpen}
-                  onOpenChange={setSummaryOpen}
-                  summaryLabel={signatureSummaryLabel}
-                  emptyLabel="No signature boxes placed yet."
-                  activePage={targetPage}
-                  entries={pageSummaryEntries}
-                  onJumpPage={handlePageChange}
-                  onClearPage={handleClearSpecificPage}
-                />
-
-                {pageCount > 1 && (
-                  <button
-                    type="button"
-                    disabled={pageLoading || targetPage <= 1}
-                    onClick={() => handlePageChange(targetPage - 1)}
-                    aria-label="Previous page"
-                    className="absolute left-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <ChevronLeft className="size-4 sm:size-5" />
-                  </button>
-                )}
-
-                <div
-                  ref={stageRef}
-                  onPointerDown={handleStageClick}
-                  className="relative inline-block max-w-[360px] bg-white rounded shadow-sm cursor-crosshair select-none touch-none"
-                >
-                  <img
-                    src={previewThumb.url}
-                    alt={`PDF page ${targetPage} signature placement`}
-                    className="max-h-[420px] max-w-full w-auto block rounded border border-border pointer-events-none"
-                  />
-                  {currentPageSignatures.map((sig) => {
-                    const isSelected = sig.id === selectedSigId;
-                    const sigPreview = sig.dataUrl;
-                    return (
-                      <div
-                        key={sig.id}
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`Signature box on page ${targetPage}`}
-                        onPointerDown={(e) => beginOverlayDrag('move', sig, e)}
-                        onPointerMove={moveOverlayDrag}
-                        onPointerUp={endOverlayDrag}
-                        onPointerCancel={endOverlayDrag}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Delete' || e.key === 'Backspace') {
-                            e.preventDefault();
-                            pushHistory(signatures.filter((s) => s.id !== sig.id));
-                            if (selectedSigId === sig.id) setSelectedSigId(null);
-                          }
-                        }}
-                        style={{
-                          left: `${sig.posXPct}%`,
-                          top: `${sig.posYPct}%`,
-                          width: `${sig.widthPct}%`,
-                          transform: `translate(-50%, -50%) rotate(${-sig.angleDeg}deg)`,
-                        }}
-                        className={`absolute border-2 rounded px-1 py-0.5 flex items-center justify-center min-h-[28px] cursor-grab active:cursor-grabbing touch-none ${
-                          isSelected
-                            ? 'border-solid border-primary bg-primary/15 ring-2 ring-primary/40'
-                            : 'border-dashed border-foreground/60 bg-primary/10'
-                        }`}
-                      >
-                        {isSelected && sig.dataUrl && (
-                          <button
-                            type="button"
-                            aria-label="Copy signature"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleCopySignature(sig);
-                            }}
-                            className="absolute top-0 left-0 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-card text-foreground border-2 border-foreground shadow flex items-center justify-center cursor-pointer hover:bg-secondary z-10 after:absolute after:-inset-2 after:content-['']"
-                            title="Copy signature to paste elsewhere"
-                          >
-                            {justCopiedId === sig.id ? (
-                              <Check className="w-3.5 h-3.5 text-success-ink" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" />
-                            )}
-                          </button>
-                        )}
-                        {isSelected && (
-                          <button
-                            type="button"
-                            aria-label="Delete signature box"
-                            onPointerDown={(e) => e.stopPropagation()}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleDeleteBox(sig.id);
-                            }}
-                            className="absolute top-0 right-0 translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-destructive text-destructive-foreground border-2 border-white shadow flex items-center justify-center cursor-pointer hover:brightness-95 z-10 after:absolute after:-inset-2 after:content-['']"
-                            title="Delete signature box"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        {isSelected && (
-                          <button
-                            type="button"
-                            aria-label={`Rotate signature (${sig.angleDeg}°)`}
-                            onPointerDown={(e) => beginOverlayDrag('rotate', sig, e)}
-                            onPointerMove={moveOverlayDrag}
-                            onPointerUp={endOverlayDrag}
-                            onPointerCancel={endOverlayDrag}
-                            className="absolute -top-8 left-1/2 -translate-x-1/2 w-7 h-7 rounded-full bg-primary text-primary-foreground border border-foreground shadow flex items-center justify-center cursor-grab active:cursor-grabbing touch-none after:absolute after:-inset-2 after:content-['']"
-                            title={`Drag to rotate signature (${sig.angleDeg}°)`}
-                          >
-                            <RotateCw className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        {sigPreview ? (
-                          <img
-                            src={sigPreview}
-                            alt="Live signature preview"
-                            className="w-full h-auto object-contain pointer-events-none"
-                          />
-                        ) : (
-                          <span className="text-[10px] font-mono font-semibold text-neutral-900 pointer-events-none">
-                            Signature Box
-                          </span>
-                        )}
-                        {isSelected && (
-                          <span
-                            role="slider"
-                            aria-label="Resize signature width"
-                            aria-valuemin={12}
-                            aria-valuemax={65}
-                            aria-valuenow={sig.widthPct}
-                            onPointerDown={(e) => beginOverlayDrag('resize', sig, e)}
-                            onPointerMove={moveOverlayDrag}
-                            onPointerUp={endOverlayDrag}
-                            onPointerCancel={endOverlayDrag}
-                            className="absolute -bottom-2.5 -right-2.5 w-6 h-6 rounded-full bg-primary border-2 border-foreground shadow cursor-nwse-resize flex items-center justify-center touch-none after:absolute after:-inset-2.5 after:content-['']"
-                            title="Drag corner to resize signature"
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {pageCount > 1 && (
-                  <button
-                    type="button"
-                    disabled={pageLoading || targetPage >= pageCount}
-                    onClick={() => handlePageChange(targetPage + 1)}
-                    aria-label="Next page"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 z-10 inline-flex size-10 sm:size-11 items-center justify-center rounded-full border border-border-control/55 bg-surface-elevated/95 text-foreground shadow-[var(--shadow-bench)] transition-[opacity,transform,border-color] hover:border-border-strong active:scale-95 disabled:opacity-30 disabled:pointer-events-none focus-visible:outline-2 focus-visible:outline-ring"
-                  >
-                    <ChevronRight className="size-4 sm:size-5" />
-                  </button>
-                )}
-              </div>
-
-          {/* Signature Builder */}
-          <div className="space-y-4 pt-3 border-t border-border-subtle">
-            <SegmentedControl
-              value={signMode}
-              onValueChange={handleSelectMode}
-              ariaLabel="Signature source"
-              size="sm"
-              options={[
-                {
-                  value: 'draw',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <PenTool className="size-3.5" />
-                      Draw
-                    </span>
-                  ),
-                },
-                {
-                  value: 'type',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Type className="size-3.5" />
-                      Type
-                    </span>
-                  ),
-                },
-                {
-                  value: 'upload',
-                  label: (
-                    <span className="inline-flex items-center gap-1.5">
-                      <ImagePlus className="size-3.5" />
-                      Add image
-                    </span>
-                  ),
-                },
-              ]}
-            />
-
-            {signMode === 'draw' && (
-              <div className="space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex flex-wrap items-center gap-3">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-muted-foreground font-medium">Ink</span>
-                      {INK_COLORS.map((c) => (
-                        <button
-                          key={c.hex}
-                          type="button"
-                          aria-label={c.label}
-                          onClick={() => setInkHex(c.hex)}
-                          style={{ backgroundColor: c.hex }}
-                          className={`size-6 rounded-full border ${
-                            inkHex === c.hex ? 'ring-2 ring-primary ring-offset-1 border-foreground' : 'border-foreground/30'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <div className="w-36">
-                      <SliderField
-                        label="Stroke"
-                        min={2}
-                        max={7}
-                        unit=" px"
-                        value={strokePx}
-                        onValueChange={setStrokePx}
+                    {/* Signature Builder */}
+                    <div className="space-y-4 pt-3 border-t border-border-subtle">
+                      <SegmentedControl
+                        value={signMode}
+                        onValueChange={handleSelectMode}
+                        ariaLabel="Signature source"
+                        size="sm"
+                        options={[
+                          {
+                            value: 'draw',
+                            label: (
+                              <span className="inline-flex items-center gap-1.5">
+                                <PenTool className="size-3.5" />
+                                Draw
+                              </span>
+                            ),
+                          },
+                          {
+                            value: 'type',
+                            label: (
+                              <span className="inline-flex items-center gap-1.5">
+                                <Type className="size-3.5" />
+                                Type
+                              </span>
+                            ),
+                          },
+                          {
+                            value: 'upload',
+                            label: (
+                              <span className="inline-flex items-center gap-1.5">
+                                <ImagePlus className="size-3.5" />
+                                Add image
+                              </span>
+                            ),
+                          },
+                        ]}
                       />
+
+                      {signMode === 'draw' && (
+                        <div className="space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                            <div className="flex flex-wrap items-center gap-3">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-muted-foreground font-medium">Ink</span>
+                                {INK_COLORS.map((c) => (
+                                  <button
+                                    key={c.hex}
+                                    type="button"
+                                    aria-label={c.label}
+                                    onClick={() => setInkHex(c.hex)}
+                                    style={{ backgroundColor: c.hex }}
+                                    className={`size-6 rounded-full border ${
+                                      inkHex === c.hex ? 'ring-2 ring-primary ring-offset-1 border-foreground' : 'border-foreground/30'
+                                    }`}
+                                  />
+                                ))}
+                              </div>
+                              <div className="w-36">
+                                <SliderField
+                                  label="Stroke"
+                                  min={2}
+                                  max={7}
+                                  unit=" px"
+                                  value={strokePx}
+                                  onValueChange={setStrokePx}
+                                />
+                              </div>
+                            </div>
+                            <Button type="button" size="sm" variant="outline" onClick={clearPad}>
+                              <Eraser className="size-3.5" />
+                              Clear Pad
+                            </Button>
+                          </div>
+
+                          <canvas
+                            ref={padRef}
+                            width={560}
+                            height={180}
+                            onPointerDown={handlePadDown}
+                            onPointerMove={handlePadMove}
+                            onPointerUp={handlePadUp}
+                            onPointerCancel={handlePadUp}
+                            className="w-full max-w-[560px] aspect-[28/9] mx-auto block bg-white border border-dashed border-foreground/30 rounded-md touch-none cursor-crosshair"
+                          />
+                        </div>
+                      )}
+
+                      {signMode === 'type' && (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
+                            <Input
+                              type="text"
+                              maxLength={40}
+                              value={typedName}
+                              onChange={(e) => {
+                                const next = e.target.value;
+                                setTypedName(next);
+                                applyTypeDraft(next, typeStyle);
+                              }}
+                              placeholder="Type full name or initials..."
+                            />
+                            <SegmentedControl
+                              value={typeStyle}
+                              onValueChange={(st) => {
+                                setTypeStyle(st);
+                                applyTypeDraft(typedName, st);
+                              }}
+                              ariaLabel="Signature font style"
+                              size="sm"
+                              options={[
+                                { value: 'script', label: 'Script' },
+                                { value: 'serif', label: 'Serif' },
+                                { value: 'sans', label: 'Sans' },
+                              ]}
+                            />
+                          </div>
+                          {typedDataUrl && (
+                            <div className="h-20 bg-white border border-border rounded flex items-center justify-center p-2">
+                              <img src={typedDataUrl} alt="Typed signature preview" className="max-h-full w-auto" />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {signMode === 'upload' && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <span className="text-xs font-mono text-muted-foreground truncate">
+                            {uploadedSig ? `Selected: ${uploadedSig.name}` : 'Choose a transparent PNG or JPG signature scan'}
+                          </span>
+                          <input
+                            ref={uploadInputRef}
+                            type="file"
+                            accept="image/*,.png,.jpg,.jpeg,.webp"
+                            className="hidden"
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              if (f) handleUploadSig(f);
+                            }}
+                          />
+                          <Button type="button" size="sm" variant="outline" onClick={() => uploadInputRef.current?.click()} className="min-h-[44px]">
+                            <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
+                            {uploadedSig ? 'Change Signature' : 'Choose Image'}
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <Button type="button" size="sm" variant="outline" onClick={clearPad}>
-                    <Eraser className="size-3.5" />
-                    Clear Pad
-                  </Button>
-                </div>
-
-                <canvas
-                  ref={padRef}
-                  width={560}
-                  height={180}
-                  onPointerDown={handlePadDown}
-                  onPointerMove={handlePadMove}
-                  onPointerUp={handlePadUp}
-                  onPointerCancel={handlePadUp}
-                  className="w-full max-w-[560px] aspect-[28/9] mx-auto block bg-white border border-dashed border-foreground/30 rounded-md touch-none cursor-crosshair"
-                />
-              </div>
-            )}
-
-            {signMode === 'type' && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
-                  <Input
-                    type="text"
-                    maxLength={40}
-                    value={typedName}
-                    onChange={(e) => {
-                      const next = e.target.value;
-                      setTypedName(next);
-                      applyTypeDraft(next, typeStyle);
-                    }}
-                    placeholder="Type full name or initials..."
-                  />
-                  <SegmentedControl
-                    value={typeStyle}
-                    onValueChange={(st) => {
-                      setTypeStyle(st);
-                      applyTypeDraft(typedName, st);
-                    }}
-                    ariaLabel="Signature font style"
-                    size="sm"
-                    options={[
-                      { value: 'script', label: 'Script' },
-                      { value: 'serif', label: 'Serif' },
-                      { value: 'sans', label: 'Sans' },
-                    ]}
-                  />
-                </div>
-                {typedDataUrl && (
-                  <div className="h-20 bg-white border border-border rounded flex items-center justify-center p-2">
-                    <img src={typedDataUrl} alt="Typed signature preview" className="max-h-full w-auto" />
-                  </div>
                 )}
-              </div>
-            )}
-
-            {signMode === 'upload' && (
-              <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded border border-border bg-card">
-                <span className="text-xs font-mono text-muted-foreground truncate">
-                  {uploadedSig ? `Selected: ${uploadedSig.name}` : 'Choose a transparent PNG or JPG signature scan'}
-                </span>
-                <input
-                  ref={uploadInputRef}
-                  type="file"
-                  accept="image/*,.png,.jpg,.jpeg,.webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (f) handleUploadSig(f);
-                  }}
-                />
-                <Button type="button" size="sm" variant="outline" onClick={() => uploadInputRef.current?.click()} className="min-h-[44px]">
-                  <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
-                  {uploadedSig ? 'Change Signature' : 'Choose Image'}
-                </Button>
-              </div>
-            )}
-          </div>
-                  </div>
-                )}
-              </div>
+              </LiveCustomizeLayout>
             )}
 
             {/* Distinct Output Stage */}
@@ -1421,17 +1425,6 @@ const SignPdfTool = () => {
             }}
           />
         </div>
-      )}
-
-      {isMobile && (
-        <AppDrawer
-          open={customizeOpen}
-          onOpenChange={setCustomizeOpen}
-          title="Adjust signature box"
-          description="Fine-tune width, rotation, and page position."
-        >
-          {customizeContent}
-        </AppDrawer>
       )}
     </div>
   );

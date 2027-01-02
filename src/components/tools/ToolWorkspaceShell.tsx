@@ -249,7 +249,7 @@ export const ToolErrorBanner: React.FC<ErrorBannerProps> = ({
 
   return (
     <div
-      className="border-l-2 border-destructive bg-destructive-soft/55 px-4 py-3 flex flex-wrap items-center justify-between gap-3 animate-rb-shake"
+      className="rounded-lg bg-destructive-soft/65 px-4 py-3 flex flex-wrap items-center justify-between gap-3 animate-rb-shake"
       role="alert"
     >
       <div className="min-w-0 flex-1 space-y-1">
@@ -331,7 +331,7 @@ export const WarningBanner: React.FC<{
   className?: string;
 }> = ({ message, className = '' }) => (
   <div
-    className={`border-l-2 border-warning bg-warning-soft/50 px-3.5 py-2.5 flex items-start gap-2 text-xs font-medium text-warning-ink ${className}`}
+    className={`rounded-lg bg-warning-soft/55 px-3.5 py-2.5 flex items-start gap-2 text-xs font-medium text-warning-ink ${className}`}
     role="status"
     aria-live="polite"
   >
