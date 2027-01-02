@@ -105,7 +105,7 @@ const ImageConverterTool = () => {
         settingsKey,
         outputMime,
         quality,
-        zipName: `razwebtools_converted_${ext}_${batch.items.length}.zip`,
+        zipName: `${stripExtension(batch.items[0].file.name)}_converted.zip`,
         filenameFor: (file) => `${stripExtension(file.name)}.${ext}`,
         draw: convertDraw,
       });

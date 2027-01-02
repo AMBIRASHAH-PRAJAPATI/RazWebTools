@@ -35,6 +35,7 @@ import {
   validateAudioFile,
 } from '@/lib/audioUtils';
 import { resetFFmpeg, runFFmpegJob } from '@/lib/ffmpegClient';
+import { stripExtension } from '@/lib/imageUtils';
 import {
   commitReorderStep,
   moveArrayItem,
@@ -265,7 +266,7 @@ const AudioMergerTool = () => {
       settingsKey,
       ext: meta.ext,
       formatLabel: meta.label,
-      filename: `merged_audio.${meta.ext}`,
+      filename: `${stripExtension(tracks[0].file.name)}_merged.${meta.ext}`,
       verifyKind: 'audio',
       meta: { format: outputFormat },
       execute: ({ setStatus, setProgress }) =>

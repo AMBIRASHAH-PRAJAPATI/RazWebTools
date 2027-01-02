@@ -40,6 +40,7 @@ import { toast } from '@/components/ui/toast';
 import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
 import { MAX_MEDIA_FILE_BYTES, formatTimeSeconds } from '@/lib/audioUtils';
 import { resetFFmpeg, runFFmpegJob } from '@/lib/ffmpegClient';
+import { stripExtension } from '@/lib/imageUtils';
 import {
   commitReorderStep,
   moveArrayItem,
@@ -359,7 +360,7 @@ const VideoMergerTool = () => {
       settingsKey,
       ext: 'mp4',
       formatLabel: `MP4 · ${res.w}×${res.h}`,
-      filename: 'merged_video.mp4',
+      filename: `${stripExtension(clips[0].file.name)}_merged.mp4`,
       verifyKind: 'video',
       meta: { resolutionId },
       execute: ({ setStatus, setProgress }) =>

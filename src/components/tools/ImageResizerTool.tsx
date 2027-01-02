@@ -207,7 +207,7 @@ const ImageResizerTool = () => {
         settingsKey,
         outputMime,
         quality: 0.92,
-        zipName: `razwebtools_resized_${batch.items.length}.zip`,
+        zipName: `${stripExtension(batch.items[0].file.name)}_resized.zip`,
         filenameFor: (file) => `${stripExtension(file.name)}_resized.${ext}`,
         draw: resizeDraw,
       });

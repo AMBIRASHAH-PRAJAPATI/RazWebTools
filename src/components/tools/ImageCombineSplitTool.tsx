@@ -390,9 +390,9 @@ const ImageCombineSplitTool = () => {
     try {
       const base = stripExtension(splitFile.name);
       const zipBlob = await buildZipBlob(
-        tiles.map((t) => ({ name: `${base}_tile_${t.index}.png`, blob: t.blob }))
+        tiles.map((t) => ({ name: `${base}_${t.index}.png`, blob: t.blob }))
       );
-      downloadBlob(zipBlob, `${base}_tiles_${rows}x${cols}.zip`);
+      downloadBlob(zipBlob, `${base}_split.zip`);
       toast.success('ZIP download started');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not build ZIP archive.');
@@ -641,7 +641,8 @@ const ImageCombineSplitTool = () => {
                     <Button
                       type="button"
                       onClick={() => {
-                        downloadBlob(combinedBlob, `combined_${items.length}.${combinedMeta.ext}`);
+                        const base = items[0] ? stripExtension(items[0].file.name) : 'image';
+                        downloadBlob(combinedBlob, `${base}_combined.${combinedMeta.ext}`);
                         toast.success('Download started');
                       }}
                       className="w-full sm:w-auto sm:min-w-[144px]"
@@ -829,7 +830,7 @@ const ImageCombineSplitTool = () => {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">Ready to download</p>
                       <p className="font-mono text-xs text-muted-foreground tabular-nums truncate">
-                        combined_{items.length}.{combinedMeta.ext} · {formatBytes(combinedBlob.size)} · {combinedMeta.w}×{combinedMeta.h}
+                        {items[0] ? stripExtension(items[0].file.name) : 'image'}_combined.{combinedMeta.ext} · {formatBytes(combinedBlob.size)} · {combinedMeta.w}×{combinedMeta.h}
                       </p>
                     </div>
                   </div>
@@ -840,7 +841,8 @@ const ImageCombineSplitTool = () => {
                       variant="outline"
                       aria-label={`Download ${combinedMeta.ext.toUpperCase()}`}
                       onClick={() => {
-                        downloadBlob(combinedBlob, `combined_${items.length}.${combinedMeta.ext}`);
+                        const base = items[0] ? stripExtension(items[0].file.name) : 'image';
+                        downloadBlob(combinedBlob, `${base}_combined.${combinedMeta.ext}`);
                         toast.success('Download started');
                       }}
                       className="shrink-0"
@@ -1089,7 +1091,7 @@ const ImageCombineSplitTool = () => {
                           variant="outline"
                           aria-label={`Download tile ${t.index}`}
                           onClick={() => {
-                            downloadBlob(t.blob, `${stripExtension(splitFile.name)}_tile_${t.index}.png`);
+                            downloadBlob(t.blob, `${stripExtension(splitFile.name)}_${t.index}.png`);
                             toast.success(`Tile ${t.index} download started`);
                           }}
                           className="absolute top-1.5 right-1.5 size-8 bg-card/95"

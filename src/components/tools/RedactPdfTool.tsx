@@ -439,7 +439,7 @@ const RedactPdfTool = () => {
       settingsKey,
       ext: 'pdf',
       formatLabel: 'REDACTED PDF',
-      filename: `${stripExtension(sourceFile.name)}-redacted.pdf`,
+      filename: `${stripExtension(sourceFile.name)}_redacted.pdf`,
       verifyKind: 'pdf',
       meta: { redactedPages: Array.from(new Set(boxes.map((b) => b.pageNum))).sort((a, b) => a - b), boxCount: boxes.length },
       execute: async ({ isCancelled, setStatus, setProgress }) => {

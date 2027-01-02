@@ -462,7 +462,7 @@ const ImageWatermarkTool = () => {
         settingsKey,
         outputMime,
         quality: 0.92,
-        zipName: `razwebtools_watermarked_${batch.items.length}.zip`,
+        zipName: `${stripExtension(batch.items[0].file.name)}_watermarked.zip`,
         filenameFor: (file) => `${stripExtension(file.name)}_watermarked.${ext}`,
         draw: watermarkDraw,
       });

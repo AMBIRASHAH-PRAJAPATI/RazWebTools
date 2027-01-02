@@ -27,6 +27,7 @@ import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
 import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
 import { toast } from '@/components/ui/toast';
 import { MAX_MEDIA_FILE_BYTES } from '@/lib/audioUtils';
+import { stripExtension } from '@/lib/imageUtils';
 import {
   PDF_MARGIN_PRESETS,
   type PdfMarginPresetId,
@@ -224,7 +225,7 @@ const ImageToPdfTool = () => {
       settingsKey,
       ext: 'pdf',
       formatLabel: `PDF · ${count} ${count === 1 ? 'page' : 'pages'}`,
-      filename: `razwebtools_images_${count}p.pdf`,
+      filename: `${stripExtension(images[0].file.name)}_to_pdf.pdf`,
       verifyKind: 'pdf',
       meta: { pageCount: count, totalInputBytes },
       execute: async ({ setStatus }) => {

@@ -376,10 +376,10 @@ const SplitPdfTool = () => {
   const handlePrimaryDownload = () => {
     if (!hasFreshResult) return;
     if (singleBlob) {
-      downloadBlob(singleBlob, `${baseName}_edited.pdf`);
+      downloadBlob(singleBlob, `${baseName}_split.pdf`);
       toast.success('Download started');
     } else if (zipBlob) {
-      downloadBlob(zipBlob, `${baseName}_split_pdfs.zip`);
+      downloadBlob(zipBlob, `${baseName}_split.zip`);
       toast.success('ZIP download started');
     }
   };
@@ -648,7 +648,7 @@ const SplitPdfTool = () => {
                     <div className="min-w-0">
                       <p className="text-sm font-semibold text-foreground">Ready to download</p>
                       <p className="font-mono text-xs text-muted-foreground tabular-nums truncate">
-                        {baseName}_edited.pdf · {plural(selectedPages.length, 'page')} · {formatBytes(singleBlob.size)}
+                        {baseName}_split.pdf · {plural(selectedPages.length, 'page')} · {formatBytes(singleBlob.size)}
                       </p>
                     </div>
                   </div>
@@ -690,7 +690,7 @@ const SplitPdfTool = () => {
                         {plural(splitFiles.length, 'split PDF')} ready
                       </p>
                       <p className="font-mono text-xs text-muted-foreground tabular-nums truncate">
-                        {baseName}_split_pdfs.zip · {formatBytes(zipBlob.size)}
+                        {baseName}_split.zip · {formatBytes(zipBlob.size)}
                       </p>
                     </div>
                   </div>
