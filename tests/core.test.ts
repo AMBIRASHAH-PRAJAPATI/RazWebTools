@@ -3,6 +3,36 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
 import {
+  buildTelemetryErrorContext,
+  sanitizePosthogEvent,
+  sanitizePosthogLog,
+  sanitizeTelemetryError,
+} from '../src/lib/posthog.ts';
+import {
+  countJsonStats,
+  formatJsonValue,
+  parseAndValidateJson,
+  sortJsonKeysDeep,
+} from '../src/lib/jsonFormatterUtils.ts';
+import {
+  FANCY_FONT_FRAMES,
+  FANCY_FONT_STYLES,
+  applyFancyFont,
+} from '../src/lib/fancyFonts.ts';
+import {
+  analyzeText,
+  cleanTextLines,
+  formatDurationMinutes,
+  transformCase,
+} from '../src/lib/textToolsUtils.ts';
+import {
+  TEXT_ART_PRESETS,
+  applyTextArtCase,
+  buildTextArtSvg,
+  createDefaultTextArtConfig,
+  getGradientCoords,
+} from '../src/lib/textArtRenderer.ts';
+import {
   buildPdfDiffReport,
   comparePdfPages,
   computeTextChanges,
@@ -509,7 +539,7 @@ test('pdfLibHelpers handle PDF bottom-left crop geometry, page numbering, RGB he
 });
 
 test('catalog tool counts, related slugs, and tool safety guards hold', () => {
-  assert.equal(MEDIA_TOOLS.length, 66);
+  assert.equal(MEDIA_TOOLS.length, 71);
   const slugSet = new Set(MEDIA_TOOLS.map((t) => t.slug));
   const phase7Tools = MEDIA_TOOLS.filter((t) => t.phase === 7);
   assert.equal(phase7Tools.length, 16);
@@ -528,10 +558,18 @@ test('catalog tool counts, related slugs, and tool safety guards hold', () => {
   assert.ok(!clearBeforeRun.includes('resultUrlMgr.clear()'), 'useToolJob must not wipe prior snapshot before execute succeeds');
 
   const extractSrc = readFileSync(resolve(CLIENT_ROOT, 'src/components/tools/ExtractPdfImagesTool.tsx'), 'utf8');
-  assert.ok(extractSrc.includes('resolvePdfJsObj') && extractSrc.includes('StaleResultNotice'));
+  assert.ok(
+    extractSrc.includes('resolvePdfJsObj') &&
+      extractSrc.includes('isStale && !processing') &&
+      extractSrc.includes('role="status"') &&
+      extractSrc.includes('Output format changed.')
+  );
 
   const graySrc = readFileSync(resolve(CLIENT_ROOT, 'src/components/tools/GrayscalePdfTool.tsx'), 'utf8');
-  assert.ok(graySrc.includes('lum >= 165 ? 255 : 0') && graySrc.includes('WarningBanner'));
+  assert.ok(
+    graySrc.includes('lum >= 165 ? 255 : 0') &&
+      graySrc.includes('Pages become images, so text will not be selectable')
+  );
 
   const metaSrc =
     readFileSync(resolve(CLIENT_ROOT, 'src/components/tools/PdfMetadataTool.tsx'), 'utf8') +
@@ -681,6 +719,9 @@ test('CSV and JSON utilities flatten nested objects, reject binary files, and bl
   );
   assert.equal(csvOut.rowCount, 1);
   assert.ok(csvOut.text.startsWith("'=bad,user.name,note\n'=1+1,Rohan,'-cmd|calc"));
+
+  const protoCsv = await convertJsonToCsv(JSON.stringify([{ toString: 'ok' }, { other: 'x' }]));
+  assert.equal(protoCsv.text, 'toString,other\nok,\n,x');
 
   const jsonOut = await convertCsvToJson('name,score\nAsha,94\n', { dynamicTyping: true });
   assert.equal(jsonOut.rowCount, 1);
@@ -1891,4 +1932,275 @@ test('computeImageResizePlacement computes Fit, Fill, and Stretch geometry accur
 
   assert.ok(IMAGE_RESIZE_PRESETS.some((p) => p.group === 'social' && p.w === 1080 && p.h === 1080));
   assert.ok(IMAGE_RESIZE_PRESETS.some((p) => p.group === 'print' && p.detail === '300 DPI'));
+});
+
+test('PostHog telemetry sanitizers redact quoted/unquoted filenames and local paths', () => {
+  assert.equal(
+    sanitizeTelemetryError('Unable to decode "My Secret Passport.pdf" in this browser.'),
+    'Unable to decode "[redacted]" in this browser.'
+  );
+  assert.equal(
+    sanitizeTelemetryError("Could not read 'tax return 2027.xlsx'"),
+    "Could not read '[redacted]'"
+  );
+  assert.equal(
+    sanitizeTelemetryError('Could not decode image: passport_2027.jpg'),
+    'Could not decode image: [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Failed to open C:\\Users\\Alice\\Documents\\contract.pdf'),
+    'Failed to open [redacted-path]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Failed to open /Users/alice/Downloads/private_scan.pdf'),
+    'Failed to open [redacted-path]'
+  );
+  assert.equal(
+    sanitizeTelemetryError("Can't decode this .pdf file."),
+    "Can't decode this .pdf file."
+  );
+
+  const failedEvent = sanitizePosthogEvent({
+    event: 'tool_processing_failed',
+    properties: { error_message: 'Bad file: bank_statement.pdf', output_format: 'pdf' },
+  });
+  assert.equal(failedEvent.properties?.error_message, 'Bad file: [redacted-file]');
+  assert.equal(failedEvent.properties?.output_format, 'pdf');
+
+  const excEvent = sanitizePosthogEvent({
+    event: '$exception',
+    properties: {
+      $exception_message: 'Could not decode image: id_card.png',
+      $exception_values: ['Unable to open "My Resume.pdf"'],
+      $exception_list: [{ type: 'Error', value: 'Read /Users/bob/Desktop/report.docx failed' }],
+    },
+  });
+  assert.equal(excEvent.properties?.$exception_message, 'Could not decode image: [redacted-file]');
+  assert.deepEqual(excEvent.properties?.$exception_values, ['Unable to open "[redacted]"']);
+  assert.deepEqual(excEvent.properties?.$exception_list, [
+    { type: 'Error', value: 'Read [redacted-path] failed' },
+  ]);
+
+  const logRecord = sanitizePosthogLog({
+    body: 'failed on secret.pdf',
+    attributes: { error_message: 'Worksheet "Payroll Q4" has no rows' },
+  });
+  assert.equal(logRecord.body, 'failed on [redacted-file]');
+  assert.equal(logRecord.attributes?.error_message, 'Worksheet "[redacted]" has no rows');
+
+  const pdfBuilderSrc = readFileSync(resolve(CLIENT_ROOT, 'src/lib/pdfBuilder.ts'), 'utf8');
+  assert.ok(
+    !pdfBuilderSrc.includes('Could not decode image: ${file.name}'),
+    'pdfBuilder.ts must not interpolate raw file.name into Error'
+  );
+  const posthogSrc = readFileSync(resolve(CLIENT_ROOT, 'src/lib/posthog.ts'), 'utf8');
+  assert.ok(posthogSrc.includes('before_send:'), 'posthog.ts must configure before_send');
+  assert.ok(posthogSrc.includes('beforeSend:'), 'posthog.ts must configure logs.beforeSend');
+  assert.ok(posthogSrc.includes("maskTextSelector: '*'"), 'session replay must mask all text');
+  assert.ok(posthogSrc.includes('maskAllElementAttributes: true'), 'session replay must mask attributes');
+  const dropzoneSrc = readFileSync(resolve(CLIENT_ROOT, 'src/components/ui/dropzone.tsx'), 'utf8');
+  assert.ok(
+    dropzoneSrc.includes("captureEvent('tool_file_selected'"),
+    'FileDropzone must capture tool_file_selected telemetry'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Could not decode image: Tax Return 2026.pdf'),
+    'Could not decode image: [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Failed to open jane.doe.resume.pdf'),
+    'Failed to open [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Could not parse résumé.pdf'),
+    'Could not parse [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Read /Volumes/Backup/secret.mp4 failed'),
+    'Read [redacted-path] failed'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Load file:///Users/alice/Desktop/id.png failed'),
+    'Load [redacted-path] failed'
+  );
+  assert.equal(
+    sanitizeTelemetryError('ffmpeg exited with code 1: title=My Private Recording'),
+    'ffmpeg exited with code 1: [redacted-stderr]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('The media engine could not process this file (title=Secret Clip).'),
+    'The media engine could not process this file.'
+  );
+
+  // Diagnostic context: keeps error_type, source, stage, safe frame, and sanitized raw_error
+  const chromeErr = new TypeError('Invalid data found in secret_doc.pdf');
+  chromeErr.stack =
+    'TypeError: Invalid data found in secret_doc.pdf\n    at encodePdf (https://razwebtools.pages.dev/assets/pdf-abc123.js?v=1:42:17)\n    at run (https://razwebtools.pages.dev/assets/index.js:10:5)';
+  const ctx = buildTelemetryErrorContext(chromeErr, 'tool-job', 'Compressing page 3...', 'Friendly message');
+  assert.deepEqual(ctx, {
+    error_type: 'TypeError',
+    error_source: 'tool-job',
+    error_stage: 'Compressing page 3...',
+    error_location: 'encodePdf @ pdf-abc123.js:42:17',
+    raw_error: 'Invalid data found in [redacted-file]',
+  });
+
+  const ffErr = new RangeError('Bad value');
+  ffErr.stack = 'parseSheet@https://razwebtools.pages.dev/assets/excel-99.js:8:12\n';
+  const ffCtx = buildTelemetryErrorContext(ffErr, 'image-batch', 'zip', 'Bad value');
+  assert.equal(ffCtx.error_location, 'parseSheet @ excel-99.js:8:12');
+  assert.equal(ffCtx.raw_error, undefined);
+
+  const scrubbedCtxEvent = sanitizePosthogEvent({
+    event: 'tool_processing_failed',
+    properties: {
+      error_message: 'Failed',
+      raw_error: 'Cannot read /Users/alice/Downloads/tax.pdf',
+      error_stage: 'Reading "private report.pdf"',
+    },
+  });
+  assert.equal(scrubbedCtxEvent.properties?.raw_error, 'Cannot read [redacted-path]');
+  assert.equal(scrubbedCtxEvent.properties?.error_stage, 'Reading "[redacted]"');
+});
+
+test('jsonFormatterUtils validates, computes stats, sorts keys, and formats JSON accurately', () => {
+  const empty = parseAndValidateJson('   ');
+  assert.equal(empty.ok, false);
+
+  const invalid = parseAndValidateJson('{\n  "a": 1,\n  "b": \n}');
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) {
+    assert.ok(invalid.message.length > 0);
+  }
+
+  const parsed = parseAndValidateJson('{"z":1,"a":{"d":true,"b":[3,1,2]}}');
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.stats.topLevelType, 'object');
+  assert.equal(parsed.stats.keys, 4);
+  assert.equal(parsed.stats.depth, 3);
+
+  assert.equal(
+    formatJsonValue(parsed.value, { mode: 'minify', indent: '2', sortKeys: true }),
+    '{"a":{"b":[3,1,2],"d":true},"z":1}'
+  );
+  assert.equal(
+    formatJsonValue(parsed.value, { mode: 'pretty', indent: '2', sortKeys: true }),
+    JSON.stringify(sortJsonKeysDeep(parsed.value), null, 2)
+  );
+  assert.ok(
+    formatJsonValue(parsed.value, { mode: 'pretty', indent: 'tab', sortKeys: false }).includes('\t')
+  );
+  assert.equal(countJsonStats([1, 2, 3]).topLevelType, 'array');
+
+  const protoParsed = JSON.parse('{"__proto__":{"a":1},"b":2}');
+  const protoSorted = sortJsonKeysDeep(protoParsed) as Record<string, unknown>;
+  assert.ok(Object.prototype.hasOwnProperty.call(protoSorted, '__proto__'));
+  assert.equal(Object.getPrototypeOf(protoSorted), Object.prototype);
+});
+
+test('fancyFonts maps all ASCII letters cleanly across all 37 styles with frames, separators, and overlays', () => {
+  assert.equal(FANCY_FONT_STYLES.length, 37);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  for (const style of FANCY_FONT_STYLES) {
+    const out = style.transform(alphabet);
+    assert.ok(out.length > 0, `${style.id} produced empty output`);
+    assert.ok(!out.includes('\uFFFD'), `${style.id} produced replacement char U+FFFD`);
+  }
+  const script = FANCY_FONT_STYLES.find((s) => s.id === 'script')!;
+  assert.equal(script.transform('B'), '\u212c');
+  assert.equal(script.transform('e'), '\u212f');
+  const fraktur = FANCY_FONT_STYLES.find((s) => s.id === 'fraktur')!;
+  assert.equal(fraktur.transform('R'), '\u211c');
+  const ds = FANCY_FONT_STYLES.find((s) => s.id === 'double-struck')!;
+  assert.equal(ds.transform('C'), '\u2102');
+  const framed = applyFancyFont('Hi\nYo', FANCY_FONT_STYLES.find((s) => s.id === 'bold-sans')!, {
+    frameId: 'brackets',
+    separatorId: 'dot',
+    overlayId: 'underline',
+    inputCase: 'upper',
+    customPrefix: '>',
+    customSuffix: '<',
+    framePerLine: true,
+  });
+  const frame = FANCY_FONT_FRAMES.find((f) => f.id === 'brackets')!;
+  const lines = framed.split('\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].startsWith(`>${frame.prefix}`) && lines[0].endsWith(`${frame.suffix}<`));
+  assert.ok(lines[0].includes('·'));
+  assert.ok(lines[0].includes('\u0332'));
+});
+
+test('textToolsUtils analyzes counts, converts all 11 cases, and cleans lines accurately', () => {
+  const emptyStats = analyzeText('');
+  assert.equal(emptyStats.words, 0);
+  assert.equal(formatDurationMinutes(0), '0s');
+
+  const stats = analyzeText('Hello world! Testing browser tools.\n\nTools stay local and fast.', 200);
+  assert.equal(stats.words, 10);
+  assert.equal(stats.paragraphs, 2);
+  assert.equal(stats.sentences, 3);
+  assert.equal(stats.topKeywords[0]?.word, 'tools');
+  assert.equal(stats.topKeywords[0]?.count, 2);
+
+  assert.equal(transformCase('hello world from raz', 'upper'), 'HELLO WORLD FROM RAZ');
+  assert.equal(transformCase('HELLO WORLD', 'lower'), 'hello world');
+  assert.equal(transformCase('hello. second sentence!', 'sentence'), 'Hello. Second sentence!');
+  assert.equal(transformCase('the lord of the rings', 'title'), 'The Lord of the Rings');
+  assert.equal(transformCase('user_first name', 'camel'), 'userFirstName');
+  assert.equal(transformCase('hello, world!\nsecond_line-here', 'camel'), 'helloWorld\nsecondLineHere');
+  assert.equal(transformCase('user_first name', 'pascal'), 'UserFirstName');
+  assert.equal(transformCase('userFirstName', 'snake'), 'user_first_name');
+  assert.equal(transformCase('userFirstName', 'kebab'), 'user-first-name');
+  assert.equal(transformCase('userFirstName', 'constant'), 'USER_FIRST_NAME');
+  assert.equal(transformCase('abcd', 'alternating'), 'aBcD');
+  assert.equal(transformCase('AbC', 'inverse'), 'aBc');
+
+  const cleaned = cleanTextLines('  apple \n\nBanana\napple\n  \ncherry', {
+    dedupe: true,
+    trim: true,
+    removeBlank: true,
+    caseSensitive: false,
+    keep: 'first',
+    sort: 'az',
+  });
+  assert.equal(cleaned.text, 'apple\nBanana\ncherry');
+  assert.equal(cleaned.duplicatesRemoved, 1);
+  assert.equal(cleaned.blanksRemoved, 2);
+
+  const keepLast = cleanTextLines('a\nb\nA', {
+    dedupe: true,
+    trim: false,
+    removeBlank: false,
+    caseSensitive: false,
+    keep: 'last',
+    sort: 'none',
+  });
+  assert.equal(keepLast.text, 'b\nA');
+});
+
+test('textArtRenderer presets, gradient geometry, and SVG export behave cleanly', () => {
+  assert.equal(TEXT_ART_PRESETS.length, 12);
+  const ids = new Set(TEXT_ART_PRESETS.map((p) => p.id));
+  assert.equal(ids.size, 12);
+
+  assert.equal(applyTextArtCase('hello world', 'upper'), 'HELLO WORLD');
+  assert.equal(applyTextArtCase('HELLO WORLD', 'title'), 'Hello World');
+
+  const coords = getGradientCoords(1600, 900, 90);
+  assert.ok(coords.x1 > coords.x0);
+
+  const cfg = {
+    ...createDefaultTextArtConfig(),
+    text: 'A & B <C>',
+    fillMode: 'gradient' as const,
+    bgTransparent: true,
+    effect: 'neon' as const,
+  };
+  const svg = buildTextArtSvg(cfg);
+  assert.ok(svg.startsWith('<?xml version="1.0"'));
+  assert.ok(svg.includes('<linearGradient id="tg"'));
+  assert.ok(svg.includes('<filter id="fx"'));
+  assert.ok(svg.includes('A &amp; B &lt;C&gt;'));
+  assert.ok(!svg.includes('<rect width="1600" height="900"'));
 });

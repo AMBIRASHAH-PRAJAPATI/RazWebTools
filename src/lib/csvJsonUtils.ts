@@ -267,7 +267,7 @@ export async function convertJsonToCsv(
   const exportFields = protectFormulas ? columns.map((col) => sanitizeCsvCell(col)) : columns;
   const exportRows = flatRows.map((row) =>
     columns.map((col) => {
-      const cell = row[col] ?? '';
+      const cell = Object.prototype.hasOwnProperty.call(row, col) ? row[col] : '';
       return protectFormulas ? sanitizeCsvCell(cell) : cell === null || cell === undefined ? '' : String(cell);
     })
   );
@@ -286,7 +286,7 @@ export async function convertJsonToCsv(
   const previewRows = flatRows.slice(0, PREVIEW_ROW_CAP).map((row) => {
     const rec: Record<string, string> = {};
     for (const col of columns) {
-      const val = row[col];
+      const val = Object.prototype.hasOwnProperty.call(row, col) ? row[col] : undefined;
       rec[col] = val === null || val === undefined ? '' : String(val);
     }
     return rec;

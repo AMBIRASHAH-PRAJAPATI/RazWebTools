@@ -21,3 +21,11 @@ export function triggerDownload(url: string, filename: string): void {
     file_extension: dot >= 0 ? filename.slice(dot + 1).toLowerCase() : undefined,
   });
 }
+
+/**
+ * Copies text to the clipboard and records a privacy-safe copy event (no text content sent).
+ */
+export async function copyTextToClipboard(text: string): Promise<void> {
+  await navigator.clipboard.writeText(text);
+  captureEvent('tool_output_copied', { format: 'text' });
+}

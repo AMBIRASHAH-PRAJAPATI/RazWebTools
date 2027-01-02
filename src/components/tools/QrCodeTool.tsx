@@ -1,15 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Download, ImagePlus, QrCode, ScanLine, Trash2 } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { HelpTooltip } from '@/components/ui/tooltip';
-import { canvasToBlob, downloadBlob, loadImageElement, validateImageFile } from '@/lib/imageUtils';
-import { useObjectUrl } from '@/lib/useObjectUrl';
+import { copyTextToClipboard } from '@/lib/utils';
 import {
-  EstimatePanel,
-  MediaDropzone,
-  ToolErrorBanner,
-  formatBytes,
-} from './ToolWorkspaceShell';
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  ImagePlus,
+  QrCode,
+  RotateCcw,
+  ScanLine,
+  Trash2,
+} from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { CustomizeToggle } from '@/components/ui/collapsible';
+import { ColorPicker } from '@/components/ui/color-picker';
+import { LiveCustomizeLayout } from '@/components/ui/live-customize-layout';
+import { FileDropzone } from '@/components/ui/dropzone';
+import { Input } from '@/components/ui/input';
+import { SegmentedControl } from '@/components/ui/segmented';
+import { AppSelect } from '@/components/ui/select';
+import { toast } from '@/components/ui/toast';
+import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
+import { canvasToBlob, downloadBlob, loadImageElement, validateImageFile } from '@/lib/imageUtils';
+import { useIsMobile } from '@/lib/useIsMobile';
+import { useObjectUrl } from '@/lib/useObjectUrl';
+import { ToolErrorBanner, formatBytes } from './ToolWorkspaceShell';
 
 type QrTab = 'create' | 'scan';
 type PayloadKind = 'url' | 'text' | 'wifi' | 'email' | 'phone';
@@ -20,6 +35,7 @@ function escapeWifiField(val: string) {
 }
 
 const QrCodeTool = () => {
+  const isMobile = useIsMobile();
   const [tab, setTab] = useState<QrTab>('create');
 
   // Create mode state
@@ -38,6 +54,7 @@ const QrCodeTool = () => {
   const [qrSize, setQrSize] = useState<256 | 512 | 1024>(512);
   const [ecc, setEcc] = useState<EccLevel>('M');
   const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const previewCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -68,6 +85,13 @@ const QrCodeTool = () => {
 
   const effectiveEcc: EccLevel = logoFile ? 'H' : ecc;
 
+  const modifiedCount =
+    (fgHex.toLowerCase() !== '#141413' ? 1 : 0) +
+    (bgHex.toLowerCase() !== '#ffffff' ? 1 : 0) +
+    (qrSize !== 512 ? 1 : 0) +
+    (ecc !== 'M' ? 1 : 0) +
+    (logoFile ? 1 : 0);
+
   useEffect(() => {
     if (tab !== 'create') return;
     const canvas = previewCanvasRef.current;
@@ -94,6 +118,9 @@ const QrCodeTool = () => {
         errorCorrectionLevel: effectiveEcc,
         color: { dark: fgHex, light: bgHex },
       });
+      // qrcode sets inline style width/height; clear them so responsive Tailwind sizing wins.
+      canvas.style.width = '';
+      canvas.style.height = '';
 
       if (logoFile && !cancelled) {
         try {
@@ -126,7 +153,7 @@ const QrCodeTool = () => {
     return () => {
       cancelled = true;
     };
-  }, [tab, payload, fgHex, bgHex, effectiveEcc, logoFile]);
+  }, [tab, payload, fgHex, bgHex, effectiveEcc, logoFile, customizeOpen, isMobile]);
 
   const handleDownloadPng = async () => {
     if (!payload) {
@@ -163,6 +190,7 @@ const QrCodeTool = () => {
 
       const blob = await canvasToBlob(exportCanvas, 'image/png');
       downloadBlob(blob, `qrcode_${qrSize}px.png`);
+      toast.success('PNG download started');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'QR PNG export failed.');
     }
@@ -184,6 +212,7 @@ const QrCodeTool = () => {
       });
       const blob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' });
       downloadBlob(blob, 'qrcode.svg');
+      toast.success('SVG download started');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'QR SVG export failed.');
     }
@@ -197,6 +226,14 @@ const QrCodeTool = () => {
     }
     setError('');
     setLogoFile(file);
+  };
+
+  const handleResetStyle = () => {
+    setFgHex('#141413');
+    setBgHex('#ffffff');
+    setQrSize(512);
+    setEcc('M');
+    setLogoFile(null);
   };
 
   const handleScanFile = async (file: File) => {
@@ -230,6 +267,7 @@ const QrCodeTool = () => {
       const code = jsQR(imageData.data, w, h, { inversionAttempts: 'attemptBoth' });
       if (code?.data) {
         setDecodedText(code.data);
+        toast.success('QR code decoded');
       } else {
         setScanError('No readable QR code was detected in this image. Try a clearer crop or higher-contrast photo.');
       }
@@ -243,386 +281,501 @@ const QrCodeTool = () => {
   const handleCopyDecoded = async () => {
     if (!decodedText) return;
     try {
-      await navigator.clipboard.writeText(decodedText);
+      await copyTextToClipboard(decodedText);
       setCopied(true);
+      toast.success('Copied to clipboard');
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setScanError('Clipboard copy failed in this browser.');
     }
   };
 
-  return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-1 rounded-md border border-border bg-card p-1">
-        {([
-          { id: 'create', label: 'Create QR Code', icon: QrCode },
-          { id: 'scan', label: 'Scan QR Image', icon: ScanLine },
-        ] as const).map((t) => {
-          const Icon = t.icon;
-          return (
-            <button
-              key={t.id}
-              type="button"
-              aria-pressed={tab === t.id}
-              onClick={() => setTab(t.id)}
-              className={`min-h-[42px] px-3 text-xs font-mono rounded-sm inline-flex items-center justify-center gap-1.5 transition-colors ${
-                tab === t.id
-                  ? 'bg-primary text-primary-foreground font-semibold'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
+  const customizeFields = (
+    <div className="space-y-4">
+      <div className="space-y-3 pb-3 border-b border-border-subtle">
+        <div className="flex items-center gap-2.5">
+          <ColorPicker value={fgHex} onValueChange={setFgHex} ariaLabel="QR foreground color" />
+          <span className="text-xs font-semibold text-foreground">Dots color</span>
+        </div>
+        <div className="flex items-center gap-2.5">
+          <ColorPicker value={bgHex} onValueChange={setBgHex} ariaLabel="QR background color" />
+          <span className="text-xs font-semibold text-foreground">Background color</span>
+        </div>
       </div>
 
-      {tab === 'create' ? (
-        <div className="border border-border rounded-lg bg-card p-5 space-y-5">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
-            {([
-              { id: 'url', label: 'URL / Link' },
-              { id: 'text', label: 'Plain Text' },
-              { id: 'wifi', label: 'Wi-Fi' },
-              { id: 'email', label: 'Email' },
-              { id: 'phone', label: 'Phone' },
-            ] as const).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                aria-pressed={kind === opt.id}
-                onClick={() => setKind(opt.id)}
-                className={`min-h-[38px] px-2.5 text-xs font-mono rounded border transition-colors ${
-                  kind === opt.id
-                    ? 'bg-accent text-accent-foreground border-foreground/30 font-semibold'
-                    : 'bg-background text-muted-foreground border-border hover:text-foreground'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
-            <div className="md:col-span-7 space-y-4">
-              {kind === 'url' && (
-                <div className="space-y-1">
-                  <label className="text-xs font-mono text-muted-foreground block">Website URL</label>
-                  <input
-                    type="url"
-                    value={urlText}
-                    onChange={(e) => setUrlText(e.target.value)}
-                    placeholder="https://example.com"
-                    className="w-full h-11 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                  />
-                </div>
-              )}
-
-              {kind === 'text' && (
-                <div className="space-y-1">
-                  <label className="text-xs font-mono text-muted-foreground block">Text content</label>
-                  <textarea
-                    rows={4}
-                    value={plainText}
-                    onChange={(e) => setPlainText(e.target.value)}
-                    placeholder="Enter any message or code snippet..."
-                    className="w-full p-3 text-sm font-mono bg-background border border-border rounded-md"
-                  />
-                </div>
-              )}
-
-              {kind === 'wifi' && (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-mono text-muted-foreground block">Wi-Fi Name (SSID)</label>
-                    <input
-                      type="text"
-                      value={wifiSsid}
-                      onChange={(e) => setWifiSsid(e.target.value)}
-                      placeholder="Office_WiFi"
-                      className="w-full h-10 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-mono text-muted-foreground block">Security</label>
-                    <select
-                      value={wifiAuth}
-                      onChange={(e) => setWifiAuth(e.target.value as 'WPA' | 'WEP' | 'nopass')}
-                      className="w-full h-10 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                    >
-                      <option value="WPA">WPA / WPA2 / WPA3</option>
-                      <option value="WEP">WEP</option>
-                      <option value="nopass">None (Open)</option>
-                    </select>
-                  </div>
-                  {wifiAuth !== 'nopass' && (
-                    <div className="sm:col-span-2 space-y-1">
-                      <label className="text-xs font-mono text-muted-foreground block">Password</label>
-                      <input
-                        type="text"
-                        value={wifiPass}
-                        onChange={(e) => setWifiPass(e.target.value)}
-                        placeholder="Network password"
-                        className="w-full h-10 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                      />
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {kind === 'email' && (
-                <div className="space-y-1.5">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-1.5">
-                        <label className="text-xs font-mono text-muted-foreground">Email address</label>
-                        <HelpTooltip
-                          label="How Email QR codes open"
-                          text="Builds a standard mailto link. Built-in camera apps open your mail app, while Google Lens can sometimes read the domain as a website link when a subject is included."
-                        />
-                      </div>
-                      <input
-                        type="email"
-                        value={emailAddr}
-                        onChange={(e) => setEmailAddr(e.target.value)}
-                        placeholder="hello@example.com"
-                        className="w-full h-10 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-mono text-muted-foreground block">Subject (optional)</label>
-                      <input
-                        type="text"
-                        value={emailSubj}
-                        onChange={(e) => setEmailSubj(e.target.value)}
-                        placeholder="Quick question"
-                        className="w-full h-10 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                      />
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {kind === 'phone' && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <label className="text-xs font-mono text-muted-foreground">Phone number</label>
-                    <HelpTooltip
-                      label="Phone QR number format"
-                      text="Always start with + and your country code, like +1 or +91. Without +, Google Lens may treat the digits as plain text instead of a phone number."
-                    />
-                  </div>
-                  <input
-                    type="tel"
-                    value={phoneNum}
-                    onChange={(e) => setPhoneNum(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="w-full h-10 px-3 text-sm font-mono bg-background border border-border rounded-md"
-                  />
-                  <p className="text-[11px] font-mono text-muted-foreground">
-                    Include + and your country code (for example +91 or +1) so phone cameras and Google Lens call it cleanly.
-                  </p>
-                </div>
-              )}
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-md bg-background border border-border items-center">
-                <div className="flex items-center gap-2 text-xs font-mono">
-                  <input
-                    type="color"
-                    aria-label="QR foreground color"
-                    value={fgHex}
-                    onChange={(e) => setFgHex(e.target.value)}
-                    className="h-9 w-10 p-0.5 bg-card border border-border rounded cursor-pointer"
-                  />
-                  <span>Dots</span>
-                </div>
-                <div className="flex items-center gap-2 text-xs font-mono">
-                  <input
-                    type="color"
-                    aria-label="QR background color"
-                    value={bgHex}
-                    onChange={(e) => setBgHex(e.target.value)}
-                    className="h-9 w-10 p-0.5 bg-card border border-border rounded cursor-pointer"
-                  />
-                  <span>Bg</span>
-                </div>
-                <select
-                  aria-label="PNG export size"
-                  value={qrSize}
-                  onChange={(e) => setQrSize(Number(e.target.value) as 256 | 512 | 1024)}
-                  className="h-9 px-2 text-xs font-mono bg-card border border-border rounded-md"
-                >
-                  <option value={256}>256×256 px</option>
-                  <option value={512}>512×512 px</option>
-                  <option value={1024}>1024×1024 px</option>
-                </select>
-                <div className="flex items-center gap-1">
-                  <select
-                    aria-label="Error correction level"
-                    value={effectiveEcc}
-                    disabled={Boolean(logoFile)}
-                    onChange={(e) => setEcc(e.target.value as EccLevel)}
-                    className="h-9 flex-1 min-w-0 px-2 text-xs font-mono bg-card border border-border rounded-md disabled:opacity-60"
-                  >
-                    <option value="M">ECC M (15%)</option>
-                    <option value="Q">ECC Q (25%)</option>
-                    <option value="H">ECC H (30%)</option>
-                  </select>
-                  <HelpTooltip
-                    label="What is QR error correction?"
-                    text="Higher levels add backup data so the QR code still scans even if scratched or covered. Adding a center logo sets this to 30% automatically."
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-md bg-background border border-border text-xs font-mono">
-                <span className="text-muted-foreground truncate">
-                  {logoFile ? (
-                    <>
-                      Center logo: <span className="ph-mask">{logoFile.name}</span>
-                    </>
-                  ) : (
-                    'Optional center logo (PNG/JPG/WebP)'
-                  )}
-                </span>
-                <input
-                  ref={logoInputRef}
-                  type="file"
-                  accept="image/*,.png,.jpg,.jpeg,.webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    e.target.value = '';
-                    if (f) handleLogoPick(f);
-                  }}
-                />
-                <div className="flex items-center gap-1.5">
-                  {logoFile && (
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setLogoFile(null)} className="h-8 px-2">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  )}
-                  <Button type="button" size="sm" variant="outline" onClick={() => logoInputRef.current?.click()} className="min-h-[36px]">
-                    <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
-                    {logoFile ? 'Change' : 'Add Logo'}
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div className="md:col-span-5 flex flex-col items-center gap-3 p-4 rounded-md bg-secondary/40 border border-border">
-              <canvas
-                ref={previewCanvasRef}
-                width={320}
-                height={320}
-                className="w-56 h-56 sm:w-64 sm:h-64 rounded border border-border bg-white"
-              />
-              <span className="text-[11px] font-mono text-muted-foreground">
-                {payload ? `${payload.length} chars · ECC ${effectiveEcc}` : 'Waiting for content'}
-              </span>
-            </div>
-          </div>
-
-          <EstimatePanel
-            items={[
-              { label: 'Type', value: kind.toUpperCase() },
-              { label: 'PNG size', value: `${qrSize}×${qrSize} px` },
-              { label: 'Error correction', value: `Level ${effectiveEcc}` },
-              { label: 'SVG support', value: logoFile ? 'Plain QR SVG' : 'Crisp Vector' },
+      <div className="space-y-3">
+        <div className="space-y-1.5">
+          <span className="text-xs font-semibold text-foreground block">PNG export size</span>
+          <AppSelect
+            ariaLabel="PNG export size"
+            value={String(qrSize)}
+            mono
+            className="w-full"
+            onValueChange={(v) => setQrSize(Number(v) as 256 | 512 | 1024)}
+            options={[
+              { value: '256', label: '256×256 px' },
+              { value: '512', label: '512×512 px' },
+              { value: '1024', label: '1024×1024 px' },
             ]}
           />
+        </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Button
-              type="button"
-              disabled={!payload}
-              onClick={handleDownloadPng}
-              className="min-h-[44px] bg-primary text-primary-foreground border border-foreground/20 hover:brightness-95"
-            >
-              <Download className="w-4 h-4 mr-1.5" />
-              Download PNG ({qrSize}px)
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!payload}
-              onClick={handleDownloadSvg}
-              className="min-h-[44px]"
-            >
-              <Download className="w-4 h-4 mr-1.5" />
-              Download Vector SVG
-            </Button>
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-foreground">Error correction</span>
+            <HelpTooltip
+              label="What is QR error correction?"
+              text="Higher levels add backup data so the QR code still scans even if scratched or covered. Adding a center logo sets this to 30% automatically."
+            />
           </div>
-          {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
+          <AppSelect
+            ariaLabel="Error correction level"
+            value={effectiveEcc}
+            disabled={Boolean(logoFile)}
+            mono
+            className="w-full"
+            onValueChange={(v) => setEcc(v as EccLevel)}
+            options={[
+              { value: 'M', label: 'ECC M (15%)' },
+              { value: 'Q', label: 'ECC Q (25%)' },
+              { value: 'H', label: 'ECC H (30%)' },
+            ]}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-2 pt-3 border-t border-border-subtle">
+        <span className="text-xs text-muted-foreground block truncate">
+          {logoFile ? (
+            <>
+              Center logo: <strong className="text-foreground ph-mask">{logoFile.name}</strong>
+            </>
+          ) : (
+            'Optional center logo (PNG, JPG, WebP)'
+          )}
+        </span>
+        <input
+          ref={logoInputRef}
+          type="file"
+          accept="image/*,.png,.jpg,.jpeg,.webp"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            e.target.value = '';
+            if (f) handleLogoPick(f);
+          }}
+        />
+        <div className="flex items-center gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => logoInputRef.current?.click()}
+            className="gap-1.5"
+          >
+            <ImagePlus className="size-3.5" />
+            {logoFile ? 'Change logo' : 'Add logo'}
+          </Button>
+          {logoFile && (
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              aria-label="Remove center logo"
+              onClick={() => setLogoFile(null)}
+              className="size-9 text-muted-foreground hover:text-destructive-ink"
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-4">
+      {tab === 'create' ? (
+        <div className="rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-x-clip divide-y divide-border-subtle">
+          {/* Unified Toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5">
+            <SegmentedControl
+              value={tab}
+              ariaLabel="QR code tool mode"
+              size="sm"
+              onValueChange={(v) => setTab(v as QrTab)}
+              options={[
+                {
+                  value: 'create',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <QrCode className="size-3.5" />
+                      Create
+                    </span>
+                  ),
+                },
+                {
+                  value: 'scan',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <ScanLine className="size-3.5" />
+                      Scan
+                    </span>
+                  ),
+                },
+              ]}
+            />
+
+            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:justify-end">
+              <CustomizeToggle
+                open={customizeOpen}
+                onToggle={() => setCustomizeOpen((v) => !v)}
+                controlsId="qr-customize"
+                modifiedCount={modifiedCount}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!payload}
+                onClick={handleDownloadSvg}
+                className="gap-1.5"
+              >
+                <Download className="size-4" />
+                SVG
+              </Button>
+              <Button
+                type="button"
+                disabled={!payload}
+                onClick={handleDownloadPng}
+                className="gap-1.5 flex-1 sm:flex-initial"
+              >
+                <Download className="size-4" />
+                PNG ({qrSize}px)
+              </Button>
+            </div>
+          </div>
+
+          <div className="px-4 py-4 sm:px-5 space-y-4">
+            <SegmentedControl
+              value={kind}
+              ariaLabel="QR code content type"
+              size="sm"
+              onValueChange={(v) => setKind(v as PayloadKind)}
+              options={[
+                { value: 'url', label: 'URL' },
+                { value: 'text', label: 'Text' },
+                { value: 'wifi', label: 'Wi-Fi' },
+                { value: 'email', label: 'Email' },
+                { value: 'phone', label: 'Phone' },
+              ]}
+            />
+
+            {kind === 'url' && (
+              <div className="space-y-1.5">
+                <label htmlFor="qr-url" className="text-xs font-semibold text-foreground block">
+                  Website URL
+                </label>
+                <Input
+                  id="qr-url"
+                  type="url"
+                  value={urlText}
+                  onChange={(e) => setUrlText(e.target.value)}
+                  placeholder="https://example.com"
+                  className="font-mono"
+                />
+              </div>
+            )}
+
+            {kind === 'text' && (
+              <div className="space-y-1.5">
+                <label htmlFor="qr-text" className="text-xs font-semibold text-foreground block">
+                  Text content
+                </label>
+                <textarea
+                  id="qr-text"
+                  rows={4}
+                  value={plainText}
+                  onChange={(e) => setPlainText(e.target.value)}
+                  placeholder="Enter any message or snippet…"
+                  className="w-full rounded-lg border border-border-control bg-background px-3 py-2.5 text-sm font-mono text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                />
+              </div>
+            )}
+
+            {kind === 'wifi' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="qr-ssid" className="text-xs font-semibold text-foreground block">
+                    Wi-Fi name (SSID)
+                  </label>
+                  <Input
+                    id="qr-ssid"
+                    type="text"
+                    value={wifiSsid}
+                    onChange={(e) => setWifiSsid(e.target.value)}
+                    placeholder="Office_WiFi"
+                    className="font-mono"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <span className="text-xs font-semibold text-foreground block">Security</span>
+                  <AppSelect
+                    ariaLabel="Wi-Fi security type"
+                    value={wifiAuth}
+                    mono
+                    className="w-full"
+                    onValueChange={(v) => setWifiAuth(v as 'WPA' | 'WEP' | 'nopass')}
+                    options={[
+                      { value: 'WPA', label: 'WPA / WPA2 / WPA3' },
+                      { value: 'WEP', label: 'WEP' },
+                      { value: 'nopass', label: 'None (Open)' },
+                    ]}
+                  />
+                </div>
+                {wifiAuth !== 'nopass' && (
+                  <div className="sm:col-span-2 space-y-1.5">
+                    <label htmlFor="qr-pass" className="text-xs font-semibold text-foreground block">
+                      Password
+                    </label>
+                    <Input
+                      id="qr-pass"
+                      type="text"
+                      value={wifiPass}
+                      onChange={(e) => setWifiPass(e.target.value)}
+                      placeholder="Network password"
+                      className="font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {kind === 'email' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="qr-email" className="text-xs font-semibold text-foreground">
+                      Email address
+                    </label>
+                    <HelpTooltip
+                      label="How Email QR codes open"
+                      text="Builds a standard mailto link. Built-in camera apps open your mail app."
+                    />
+                  </div>
+                  <Input
+                    id="qr-email"
+                    type="email"
+                    value={emailAddr}
+                    onChange={(e) => setEmailAddr(e.target.value)}
+                    placeholder="hello@example.com"
+                    className="font-mono"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <label htmlFor="qr-subj" className="text-xs font-semibold text-foreground block">
+                    Subject (optional)
+                  </label>
+                  <Input
+                    id="qr-subj"
+                    type="text"
+                    value={emailSubj}
+                    onChange={(e) => setEmailSubj(e.target.value)}
+                    placeholder="Quick question"
+                    className="font-mono"
+                  />
+                </div>
+              </div>
+            )}
+
+            {kind === 'phone' && (
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="qr-phone" className="text-xs font-semibold text-foreground">
+                    Phone number
+                  </label>
+                  <HelpTooltip
+                    label="Phone QR number format"
+                    text="Start with + and your country code (e.g. +1 or +91) so phone cameras dial cleanly."
+                  />
+                </div>
+                <Input
+                  id="qr-phone"
+                  type="tel"
+                  value={phoneNum}
+                  onChange={(e) => setPhoneNum(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="font-mono"
+                />
+              </div>
+            )}
+          </div>
+
+          <LiveCustomizeLayout
+            open={customizeOpen}
+            onOpenChange={setCustomizeOpen}
+            title="Customize QR code"
+            controlsId="qr-customize"
+            onReset={handleResetStyle}
+            showReset={modifiedCount > 0}
+            mobilePreviewClassName="items-center"
+            preview={
+              <div
+                className={`flex flex-col items-center justify-center rounded-lg bg-surface-sunken w-full ${
+                  customizeOpen && isMobile ? 'gap-1.5 p-2.5' : 'gap-2 p-4 sm:p-6'
+                }`}
+              >
+                <canvas
+                  ref={previewCanvasRef}
+                  width={320}
+                  height={320}
+                  className={`rounded-md bg-white shadow-sm ${
+                    customizeOpen && isMobile
+                      ? 'w-36 h-36'
+                      : 'w-52 h-52 sm:w-60 sm:h-60'
+                  }`}
+                />
+                <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {payload ? `${payload.length} chars · ECC ${effectiveEcc}` : 'Enter content above'}
+                </span>
+              </div>
+            }
+            controls={customizeFields}
+          >
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-x-6 gap-y-1.5 pt-3 border-t border-border-subtle font-mono text-xs text-muted-foreground tabular-nums">
+              <span>
+                Type: <strong className="text-foreground">{kind.toUpperCase()}</strong>
+              </span>
+              <span>
+                PNG size: <strong className="text-foreground">{qrSize}×{qrSize} px</strong>
+              </span>
+              <span>
+                Error level: <strong className="text-foreground">{effectiveEcc}</strong>
+              </span>
+              <span>
+                SVG: <strong className="text-foreground">{logoFile ? 'Plain QR' : 'Vector'}</strong>
+              </span>
+            </div>
+
+            {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
+          </LiveCustomizeLayout>
         </div>
       ) : (
-        <div className="space-y-5">
-          {!scanFile && (
-              <MediaDropzone
-              kind="image"
-              accept="image/*,.png,.jpg,.jpeg,.webp,.gif"
-              title="Drop a QR code screenshot or photo to decode locally"
-              formatsLabel="PNG, JPG, WebP, GIF · Decodes URLs, Wi-Fi & text inside browser"
-              onFileSelected={handleScanFile}
+        <div className="rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden divide-y divide-border-subtle">
+          <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5">
+            <SegmentedControl
+              value={tab}
+              ariaLabel="QR code tool mode"
+              size="sm"
+              onValueChange={(v) => setTab(v as QrTab)}
+              options={[
+                {
+                  value: 'create',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <QrCode className="size-3.5" />
+                      Create
+                    </span>
+                  ),
+                },
+                {
+                  value: 'scan',
+                  label: (
+                    <span className="inline-flex items-center gap-1.5">
+                      <ScanLine className="size-3.5" />
+                      Scan
+                    </span>
+                  ),
+                },
+              ]}
             />
-          )}
 
-          {scanError && <ToolErrorBanner message={scanError} onRetry={() => setScanError('')} />}
-
-          {scanFile && (
-            <div className="border border-border rounded-lg bg-card p-5 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-border">
-                <div className="text-xs font-mono text-muted-foreground truncate">
-                  <strong className="text-foreground ph-mask">{scanFile.name}</strong> · {formatBytes(scanFile.size)}
-                </div>
+            {scanFile && (
+              <ActionTooltip label="Scan another image">
                 <Button
                   type="button"
-                  size="sm"
-                  variant="outline"
+                  size="icon"
+                  variant="ghost"
+                  aria-label="Scan another image"
                   onClick={() => {
                     scanPreviewUrl.clear();
                     setScanFile(null);
                     setDecodedText('');
                     setScanError('');
                   }}
+                  className="text-muted-foreground hover:text-destructive-ink"
                 >
-                  Scan Another Image
+                  <RotateCcw className="size-4" />
                 </Button>
-              </div>
+              </ActionTooltip>
+            )}
+          </div>
 
-              {scanPreviewUrl.url && (
-                <div className="flex justify-center bg-secondary/40 rounded-md p-3">
-                  <img src={scanPreviewUrl.url} alt="Scanned QR input" className="max-h-[240px] w-auto rounded border border-border" />
-                </div>
-              )}
+          <div className="p-4 sm:p-5 space-y-4">
+            {!scanFile && (
+              <FileDropzone
+                kind="image"
+                accept="image/*,.png,.jpg,.jpeg,.webp,.gif"
+                title="Drop a QR code screenshot or photo"
+                formatsHint="PNG, JPG, WebP, GIF"
+                limitHint="Decodes URLs, Wi-Fi & text locally"
+                onFiles={(files) => {
+                  if (files[0]) void handleScanFile(files[0]);
+                }}
+              />
+            )}
 
-              {decodedText && (
-                <div className="space-y-3 p-4 rounded-md bg-background border border-border">
-                  <span className="text-xs font-mono text-muted-foreground block">Decoded content</span>
-                  <pre className="text-xs font-mono whitespace-pre-wrap break-all text-foreground bg-card p-3 rounded border border-border ph-no-capture">
-                    {decodedText}
-                  </pre>
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="outline" onClick={handleCopyDecoded} className="min-h-[40px]">
-                      {copied ? <Check className="w-4 h-4 mr-1.5 text-lime-600" /> : <Copy className="w-4 h-4 mr-1.5" />}
-                      {copied ? 'Copied' : 'Copy Text'}
-                    </Button>
-                    {isHttpUrl && (
-                      <a
-                        href={decodedText.trim()}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center px-4 min-h-[40px] text-xs font-semibold rounded-md bg-primary text-primary-foreground border border-foreground/20 hover:brightness-95"
-                      >
-                        Open Link
-                      </a>
-                    )}
+            {scanFile && (
+              <div className="space-y-4">
+                <p className="font-mono text-xs text-muted-foreground truncate">
+                  <strong className="text-foreground ph-mask">{scanFile.name}</strong> · {formatBytes(scanFile.size)}
+                </p>
+
+                {scanPreviewUrl.url && (
+                  <div className="flex justify-center bg-surface-sunken rounded-lg p-3">
+                    <img
+                      src={scanPreviewUrl.url}
+                      alt="Scanned QR input"
+                      className="max-h-[240px] w-auto rounded-md"
+                    />
                   </div>
-                </div>
-              )}
-            </div>
-          )}
+                )}
+
+                {decodedText && (
+                  <div className="space-y-3 pt-3 border-t border-border-subtle">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-foreground">Decoded content</span>
+                      <div className="flex items-center gap-1.5">
+                        <ActionTooltip label={copied ? 'Copied' : 'Copy text'}>
+                          <Button
+                            type="button"
+                            size="icon"
+                            variant="outline"
+                            aria-label={copied ? 'Copied decoded text' : 'Copy decoded text'}
+                            onClick={handleCopyDecoded}
+                          >
+                            {copied ? <Check className="size-4 text-success-ink" /> : <Copy className="size-4" />}
+                          </Button>
+                        </ActionTooltip>
+                        {isHttpUrl && (
+                          <Button asChild size="sm" className="gap-1.5">
+                            <a href={decodedText.trim()} target="_blank" rel="noopener noreferrer">
+                              <ExternalLink className="size-3.5" />
+                              Open link
+                            </a>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                    <pre className="text-xs font-mono whitespace-pre-wrap break-all text-foreground bg-surface-sunken p-3 rounded-lg ph-no-capture">
+                      {decodedText}
+                    </pre>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {scanError && <ToolErrorBanner message={scanError} onRetry={() => setScanError('')} />}
+          </div>
         </div>
       )}
     </div>

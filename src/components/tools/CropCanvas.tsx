@@ -16,6 +16,7 @@ interface CropCanvasOverlayProps {
   minSize?: number;
   evenPixels?: boolean;
   disabled?: boolean;
+  labelOverride?: string;
   onChange: (next: CropRect) => void;
 }
 
@@ -46,6 +47,7 @@ const CropCanvasOverlay: React.FC<CropCanvasOverlayProps> = ({
   minSize = 32,
   evenPixels = false,
   disabled = false,
+  labelOverride,
   onChange,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -151,7 +153,11 @@ const CropCanvasOverlay: React.FC<CropCanvasOverlayProps> = ({
       <div
         role="region"
         tabIndex={disabled ? -1 : 0}
-        aria-label={`Crop area ${crop.w} by ${crop.h} pixels at X ${crop.x}, Y ${crop.y}. Drag to move or use arrow keys to nudge.`}
+        aria-label={
+          labelOverride
+            ? `Crop area ${labelOverride}. Drag to move or use arrow keys to nudge.`
+            : `Crop area ${crop.w} by ${crop.h} pixels at X ${crop.x}, Y ${crop.y}. Drag to move or use arrow keys to nudge.`
+        }
         onPointerDown={(e) => beginDrag('move', e)}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -176,7 +182,7 @@ const CropCanvasOverlay: React.FC<CropCanvasOverlayProps> = ({
 
         {/* Live dimensions pill */}
         <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold bg-primary text-primary-foreground rounded-xs pointer-events-none">
-          {crop.w}×{crop.h}
+          {labelOverride ?? `${crop.w}×${crop.h}`}
         </span>
 
         {/* 8 touch-friendly resize handles */}
