@@ -9,6 +9,30 @@ import {
   sanitizeTelemetryError,
 } from '../src/lib/posthog.ts';
 import {
+  countJsonStats,
+  formatJsonValue,
+  parseAndValidateJson,
+  sortJsonKeysDeep,
+} from '../src/lib/jsonFormatterUtils.ts';
+import {
+  FANCY_FONT_FRAMES,
+  FANCY_FONT_STYLES,
+  applyFancyFont,
+} from '../src/lib/fancyFonts.ts';
+import {
+  analyzeText,
+  cleanTextLines,
+  formatDurationMinutes,
+  transformCase,
+} from '../src/lib/textToolsUtils.ts';
+import {
+  TEXT_ART_PRESETS,
+  applyTextArtCase,
+  buildTextArtSvg,
+  createDefaultTextArtConfig,
+  getGradientCoords,
+} from '../src/lib/textArtRenderer.ts';
+import {
   buildPdfDiffReport,
   comparePdfPages,
   computeTextChanges,
@@ -515,7 +539,7 @@ test('pdfLibHelpers handle PDF bottom-left crop geometry, page numbering, RGB he
 });
 
 test('catalog tool counts, related slugs, and tool safety guards hold', () => {
-  assert.equal(MEDIA_TOOLS.length, 66);
+  assert.equal(MEDIA_TOOLS.length, 71);
   const slugSet = new Set(MEDIA_TOOLS.map((t) => t.slug));
   const phase7Tools = MEDIA_TOOLS.filter((t) => t.phase === 7);
   assert.equal(phase7Tools.length, 16);
@@ -1999,4 +2023,141 @@ test('PostHog telemetry sanitizers redact quoted/unquoted filenames and local pa
   });
   assert.equal(scrubbedCtxEvent.properties?.raw_error, 'Cannot read [redacted-path]');
   assert.equal(scrubbedCtxEvent.properties?.error_stage, 'Reading "[redacted]"');
+});
+
+test('jsonFormatterUtils validates, computes stats, sorts keys, and formats JSON accurately', () => {
+  const empty = parseAndValidateJson('   ');
+  assert.equal(empty.ok, false);
+
+  const invalid = parseAndValidateJson('{\n  "a": 1,\n  "b": \n}');
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) {
+    assert.ok(invalid.message.length > 0);
+  }
+
+  const parsed = parseAndValidateJson('{"z":1,"a":{"d":true,"b":[3,1,2]}}');
+  assert.equal(parsed.ok, true);
+  if (!parsed.ok) return;
+  assert.equal(parsed.stats.topLevelType, 'object');
+  assert.equal(parsed.stats.keys, 4);
+  assert.equal(parsed.stats.depth, 3);
+
+  assert.equal(
+    formatJsonValue(parsed.value, { mode: 'minify', indent: '2', sortKeys: true }),
+    '{"a":{"b":[3,1,2],"d":true},"z":1}'
+  );
+  assert.equal(
+    formatJsonValue(parsed.value, { mode: 'pretty', indent: '2', sortKeys: true }),
+    JSON.stringify(sortJsonKeysDeep(parsed.value), null, 2)
+  );
+  assert.ok(
+    formatJsonValue(parsed.value, { mode: 'pretty', indent: 'tab', sortKeys: false }).includes('\t')
+  );
+  assert.equal(countJsonStats([1, 2, 3]).topLevelType, 'array');
+});
+
+test('fancyFonts maps all ASCII letters cleanly across all 37 styles with frames, separators, and overlays', () => {
+  assert.equal(FANCY_FONT_STYLES.length, 37);
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  for (const style of FANCY_FONT_STYLES) {
+    const out = style.transform(alphabet);
+    assert.ok(out.length > 0, `${style.id} produced empty output`);
+    assert.ok(!out.includes('\uFFFD'), `${style.id} produced replacement char U+FFFD`);
+  }
+  const script = FANCY_FONT_STYLES.find((s) => s.id === 'script')!;
+  assert.equal(script.transform('B'), '\u212c');
+  assert.equal(script.transform('e'), '\u212f');
+  const fraktur = FANCY_FONT_STYLES.find((s) => s.id === 'fraktur')!;
+  assert.equal(fraktur.transform('R'), '\u211c');
+  const ds = FANCY_FONT_STYLES.find((s) => s.id === 'double-struck')!;
+  assert.equal(ds.transform('C'), '\u2102');
+  const framed = applyFancyFont('Hi\nYo', FANCY_FONT_STYLES.find((s) => s.id === 'bold-sans')!, {
+    frameId: 'brackets',
+    separatorId: 'dot',
+    overlayId: 'underline',
+    inputCase: 'upper',
+    customPrefix: '>',
+    customSuffix: '<',
+    framePerLine: true,
+  });
+  const frame = FANCY_FONT_FRAMES.find((f) => f.id === 'brackets')!;
+  const lines = framed.split('\n');
+  assert.equal(lines.length, 2);
+  assert.ok(lines[0].startsWith(`>${frame.prefix}`) && lines[0].endsWith(`${frame.suffix}<`));
+  assert.ok(lines[0].includes('·'));
+  assert.ok(lines[0].includes('\u0332'));
+});
+
+test('textToolsUtils analyzes counts, converts all 11 cases, and cleans lines accurately', () => {
+  const emptyStats = analyzeText('');
+  assert.equal(emptyStats.words, 0);
+  assert.equal(formatDurationMinutes(0), '0s');
+
+  const stats = analyzeText('Hello world! Testing browser tools.\n\nTools stay local and fast.', 200);
+  assert.equal(stats.words, 10);
+  assert.equal(stats.paragraphs, 2);
+  assert.equal(stats.sentences, 3);
+  assert.equal(stats.topKeywords[0]?.word, 'tools');
+  assert.equal(stats.topKeywords[0]?.count, 2);
+
+  assert.equal(transformCase('hello world from raz', 'upper'), 'HELLO WORLD FROM RAZ');
+  assert.equal(transformCase('HELLO WORLD', 'lower'), 'hello world');
+  assert.equal(transformCase('hello. second sentence!', 'sentence'), 'Hello. Second sentence!');
+  assert.equal(transformCase('the lord of the rings', 'title'), 'The Lord of the Rings');
+  assert.equal(transformCase('user_first name', 'camel'), 'userFirstName');
+  assert.equal(transformCase('hello, world!\nsecond_line-here', 'camel'), 'helloWorld\nsecondLineHere');
+  assert.equal(transformCase('user_first name', 'pascal'), 'UserFirstName');
+  assert.equal(transformCase('userFirstName', 'snake'), 'user_first_name');
+  assert.equal(transformCase('userFirstName', 'kebab'), 'user-first-name');
+  assert.equal(transformCase('userFirstName', 'constant'), 'USER_FIRST_NAME');
+  assert.equal(transformCase('abcd', 'alternating'), 'aBcD');
+  assert.equal(transformCase('AbC', 'inverse'), 'aBc');
+
+  const cleaned = cleanTextLines('  apple \n\nBanana\napple\n  \ncherry', {
+    dedupe: true,
+    trim: true,
+    removeBlank: true,
+    caseSensitive: false,
+    keep: 'first',
+    sort: 'az',
+  });
+  assert.equal(cleaned.text, 'apple\nBanana\ncherry');
+  assert.equal(cleaned.duplicatesRemoved, 1);
+  assert.equal(cleaned.blanksRemoved, 2);
+
+  const keepLast = cleanTextLines('a\nb\nA', {
+    dedupe: true,
+    trim: false,
+    removeBlank: false,
+    caseSensitive: false,
+    keep: 'last',
+    sort: 'none',
+  });
+  assert.equal(keepLast.text, 'b\nA');
+});
+
+test('textArtRenderer presets, gradient geometry, and SVG export behave cleanly', () => {
+  assert.equal(TEXT_ART_PRESETS.length, 12);
+  const ids = new Set(TEXT_ART_PRESETS.map((p) => p.id));
+  assert.equal(ids.size, 12);
+
+  assert.equal(applyTextArtCase('hello world', 'upper'), 'HELLO WORLD');
+  assert.equal(applyTextArtCase('HELLO WORLD', 'title'), 'Hello World');
+
+  const coords = getGradientCoords(1600, 900, 90);
+  assert.ok(coords.x1 > coords.x0);
+
+  const cfg = {
+    ...createDefaultTextArtConfig(),
+    text: 'A & B <C>',
+    fillMode: 'gradient' as const,
+    bgTransparent: true,
+    effect: 'neon' as const,
+  };
+  const svg = buildTextArtSvg(cfg);
+  assert.ok(svg.startsWith('<?xml version="1.0"'));
+  assert.ok(svg.includes('<linearGradient id="tg"'));
+  assert.ok(svg.includes('<filter id="fx"'));
+  assert.ok(svg.includes('A &amp; B &lt;C&gt;'));
+  assert.ok(!svg.includes('<rect width="1600" height="900"'));
 });

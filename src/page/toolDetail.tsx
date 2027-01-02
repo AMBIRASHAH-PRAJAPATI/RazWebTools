@@ -96,7 +96,12 @@ const TOOL_COMPONENTS: Record<string, React.LazyExoticComponent<ComponentType>> 
   'qr-code': lazy(() => import('@/components/tools/QrCodeTool')),
   'csv-to-json': lazy(() => import('@/components/tools/CsvJsonTool').then((m) => ({ default: m.CsvToJsonTool }))),
   'json-to-csv': lazy(() => import('@/components/tools/CsvJsonTool').then((m) => ({ default: m.JsonToCsvTool }))),
+  'json-formatter': lazy(() => import('@/components/tools/JsonFormatterTool')),
   'excel-to-csv': lazy(() => import('@/components/tools/ExcelConverterTool')),
+  'fancy-fonts': lazy(() => import('@/components/tools/FancyFontTool')),
+  'word-counter': lazy(() => import('@/components/tools/WordCounterTool')),
+  'case-converter': lazy(() => import('@/components/tools/CaseConverterTool')),
+  'text-cleaner': lazy(() => import('@/components/tools/TextCleanerTool')),
 };
 
 function renderWorkspace(slug: string) {

@@ -2,7 +2,7 @@
   "faqs": [
     {
       "question": "Are my files uploaded to a server?",
-      "answer": "No. All 66 audio, video, image, PDF, Word/Excel, CSV/JSON, OCR, QR, and metadata tools run locally inside your browser using Web Audio API, HTML5 Canvas, PDF.js, pdf-lib, Mammoth, SheetJS, Tesseract OCR, MediaPipe Vision, QR decoders, and FFmpeg.wasm. Nothing is uploaded to any server."
+      "answer": "No. All 71 audio, video, image, PDF, Word/Excel, CSV/JSON, text/font, OCR, QR, and metadata tools run locally inside your browser using Web Audio API, HTML5 Canvas, PDF.js, pdf-lib, Mammoth, SheetJS, Tesseract OCR, MediaPipe Vision, QR decoders, and FFmpeg.wasm. Nothing is uploaded to any server."
     },
     {
       "question": "Which audio, video, image, and PDF formats are supported?",
@@ -108,8 +108,8 @@
     },
     {
       "title": "Utilities",
-      "subtitle": "Generate and scan QR codes, convert CSV, JSON, and Excel sheets, and inspect file metadata.",
-      "formats": ["QR", "CSV", "JSON", "XLSX"],
+      "subtitle": "Generate and scan QR codes, convert CSV, JSON, and Excel sheets, style Unicode fonts, clean text, and inspect file metadata.",
+      "formats": ["QR", "CSV", "JSON", "TXT"],
       "icon": "zap",
       "to": "/tools?category=utilities"
     }
