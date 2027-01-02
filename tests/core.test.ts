@@ -720,6 +720,9 @@ test('CSV and JSON utilities flatten nested objects, reject binary files, and bl
   assert.equal(csvOut.rowCount, 1);
   assert.ok(csvOut.text.startsWith("'=bad,user.name,note\n'=1+1,Rohan,'-cmd|calc"));
 
+  const protoCsv = await convertJsonToCsv(JSON.stringify([{ toString: 'ok' }, { other: 'x' }]));
+  assert.equal(protoCsv.text, 'toString,other\nok,\n,x');
+
   const jsonOut = await convertCsvToJson('name,score\nAsha,94\n', { dynamicTyping: true });
   assert.equal(jsonOut.rowCount, 1);
   assert.deepEqual(JSON.parse(jsonOut.text), [{ name: 'Asha', score: 94 }]);
@@ -1993,6 +1996,41 @@ test('PostHog telemetry sanitizers redact quoted/unquoted filenames and local pa
   const posthogSrc = readFileSync(resolve(CLIENT_ROOT, 'src/lib/posthog.ts'), 'utf8');
   assert.ok(posthogSrc.includes('before_send:'), 'posthog.ts must configure before_send');
   assert.ok(posthogSrc.includes('beforeSend:'), 'posthog.ts must configure logs.beforeSend');
+  assert.ok(posthogSrc.includes("maskTextSelector: '*'"), 'session replay must mask all text');
+  assert.ok(posthogSrc.includes('maskAllElementAttributes: true'), 'session replay must mask attributes');
+  const dropzoneSrc = readFileSync(resolve(CLIENT_ROOT, 'src/components/ui/dropzone.tsx'), 'utf8');
+  assert.ok(
+    dropzoneSrc.includes("captureEvent('tool_file_selected'"),
+    'FileDropzone must capture tool_file_selected telemetry'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Could not decode image: Tax Return 2026.pdf'),
+    'Could not decode image: [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Failed to open jane.doe.resume.pdf'),
+    'Failed to open [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Could not parse résumé.pdf'),
+    'Could not parse [redacted-file]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Read /Volumes/Backup/secret.mp4 failed'),
+    'Read [redacted-path] failed'
+  );
+  assert.equal(
+    sanitizeTelemetryError('Load file:///Users/alice/Desktop/id.png failed'),
+    'Load [redacted-path] failed'
+  );
+  assert.equal(
+    sanitizeTelemetryError('ffmpeg exited with code 1: title=My Private Recording'),
+    'ffmpeg exited with code 1: [redacted-stderr]'
+  );
+  assert.equal(
+    sanitizeTelemetryError('The media engine could not process this file (title=Secret Clip).'),
+    'The media engine could not process this file.'
+  );
 
   // Diagnostic context: keeps error_type, source, stage, safe frame, and sanitized raw_error
   const chromeErr = new TypeError('Invalid data found in secret_doc.pdf');
@@ -2054,6 +2092,11 @@ test('jsonFormatterUtils validates, computes stats, sorts keys, and formats JSON
     formatJsonValue(parsed.value, { mode: 'pretty', indent: 'tab', sortKeys: false }).includes('\t')
   );
   assert.equal(countJsonStats([1, 2, 3]).topLevelType, 'array');
+
+  const protoParsed = JSON.parse('{"__proto__":{"a":1},"b":2}');
+  const protoSorted = sortJsonKeysDeep(protoParsed) as Record<string, unknown>;
+  assert.ok(Object.prototype.hasOwnProperty.call(protoSorted, '__proto__'));
+  assert.equal(Object.getPrototypeOf(protoSorted), Object.prototype);
 });
 
 test('fancyFonts maps all ASCII letters cleanly across all 37 styles with frames, separators, and overlays', () => {

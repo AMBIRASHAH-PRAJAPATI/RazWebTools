@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { AudioLines, FileImage, FileText, Film, Plus } from 'lucide-react';
+import { captureEvent } from '@/lib/posthog';
 import { cn } from '@/lib/utils';
 
 export type DropzoneKind = 'audio' | 'video' | 'image' | 'pdf' | 'data';
@@ -50,13 +51,19 @@ function FileDropzone({
   const Icon = KIND_ICONS[kind];
 
   const emit = React.useCallback(
-    (list: FileList | File[] | null | undefined) => {
+    (list: FileList | File[] | null | undefined, method: 'drop' | 'picker' | 'paste') => {
       if (!list || disabled) return;
       const arr = Array.from(list);
       if (arr.length === 0) return;
-      onFiles(multiple ? arr : [arr[0]]);
+      const selected = multiple ? arr : [arr[0]];
+      captureEvent('tool_file_selected', {
+        method,
+        file_kind: kind,
+        file_count: selected.length,
+      });
+      onFiles(selected);
     },
-    [disabled, multiple, onFiles]
+    [disabled, kind, multiple, onFiles]
   );
 
   React.useEffect(() => {
@@ -69,7 +76,7 @@ function FileDropzone({
       const files = Array.from(e.clipboardData?.files ?? []);
       if (files.length > 0) {
         e.preventDefault();
-        emit(files);
+        emit(files, 'paste');
       }
     };
     window.addEventListener('paste', onPaste);
@@ -88,7 +95,7 @@ function FileDropzone({
   const handleDrop = (e: React.DragEvent) => {
     e.preventDefault();
     setDragActive(false);
-    emit(e.dataTransfer.files);
+    emit(e.dataTransfer.files, 'drop');
   };
 
   if (compact) {
@@ -103,7 +110,7 @@ function FileDropzone({
           disabled={disabled}
           className="hidden"
           onChange={(e) => {
-            emit(e.target.files);
+            emit(e.target.files, 'picker');
             e.target.value = '';
           }}
         />
@@ -142,7 +149,7 @@ function FileDropzone({
         disabled={disabled}
         className="hidden"
         onChange={(e) => {
-          emit(e.target.files);
+          emit(e.target.files, 'picker');
           e.target.value = '';
         }}
       />

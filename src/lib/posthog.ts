@@ -21,11 +21,14 @@ if (typeof window !== 'undefined') {
       // Keep user files and inputs private while allowing UI session replay.
       session_recording: {
         maskAllInputs: true,
+        maskTextSelector: '*',
+        maskAllElementAttributes: true,
         // File inputs are not covered by maskAllInputs, and blob:/data:/canvas/media hold local user files.
         blockSelector: 'input[type="file"], img[src^="blob:"], img[src^="data:"], video, audio, canvas',
         captureCanvas: { recordCanvas: false },
       },
       mask_all_text: true,
+      mask_all_element_attributes: true,
       persistence: 'localStorage',
       respect_dnt: true,
       // Autocapture uncaught exceptions and unhandled promise rejections.
@@ -59,21 +62,40 @@ export function captureEvent(event: string, properties?: Record<string, unknown>
   }
 }
 
-const FILE_EXT_PATTERN =
-  /\b[A-Za-z0-9_()-]+\.(?:pdf|png|jpe?g|webp|gif|bmp|svg|tiff?|heic|avif|mp3|wav|m4a|flac|ogg|aac|opus|mp4|webm|mov|mkv|avi|csv|tsv|json|xlsx?|docx?|pptx?|txt|zip|rtf)\b/gi;
+const KNOWN_FILE_EXTS =
+  '(?:pdf|png|jpe?g|webp|gif|bmp|svg|tiff?|heic|avif|mp3|wav|m4a|flac|ogg|aac|opus|mp4|webm|mov|mkv|avi|csv|tsv|json|xlsx?|docx?|pptx?|txt|zip|rtf)';
+const FILE_URL_PATTERN = /file:\/\/[^\s"'`]+/gi;
 const WINDOWS_PATH_PATTERN = /\b[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]*/g;
-const UNIX_USER_PATH_PATTERN = /\/(?:Users|home|tmp|var|private|Desktop|Documents|Downloads)\/[^\s"'`]+/g;
+const UNIX_USER_PATH_PATTERN =
+  /\/(?:Users|home|tmp|var|private|Volumes|opt|mnt|media|Desktop|Documents|Downloads)\/[^\s"'`]+/g;
+const PREFIXED_SPACED_FILE_PATTERN = new RegExp(
+  `((?:[:=]\\s*|\\b(?:file|image|document|open|read|decode|parse|load|in|on|for)\\s+))(?![.\\s])[\\p{L}\\p{N}_().,\\-\\s]*[\\p{L}\\p{N}_()-]\\.${KNOWN_FILE_EXTS}(?![\\p{L}\\p{N}])`,
+  'giu'
+);
+const FILE_EXT_PATTERN = new RegExp(
+  `(?<![\\p{L}\\p{N}._-])[\\p{L}\\p{N}_()-]+(?:\\.[\\p{L}\\p{N}_()-]+)*\\.${KNOWN_FILE_EXTS}(?![\\p{L}\\p{N}])`,
+  'giu'
+);
+const FFMPEG_STDERR_PATTERN = /(ffmpeg exited with code\s+-?\d+)\s*:[\s\S]*/i;
+const FFMPEG_FRIENDLY_DETAIL_PATTERN =
+  /(The media engine could not process this file)\s*\([\s\S]*?\)\.?/i;
 
 /**
- * Redact quoted substrings (such as filenames/sheet names), local file paths,
- * and unquoted filenames with common media/document extensions before sending telemetry.
+ * Redact quoted substrings (such as filenames/sheet names), local file paths/URLs,
+ * unquoted multi-dot/spaced/Unicode filenames, and raw FFmpeg stderr metadata before sending telemetry.
  */
 export function sanitizeTelemetryError(message: string, maxLen = 200): string {
-  return message
+  // Bound input before regex scanning to prevent quadratic backtracking on huge error strings.
+  const bounded = message.length > 2000 ? message.slice(0, 2000) : message;
+  return bounded
+    .replace(FFMPEG_STDERR_PATTERN, '$1: [redacted-stderr]')
+    .replace(FFMPEG_FRIENDLY_DETAIL_PATTERN, '$1.')
     .replace(/"[^"]*"/g, '"[redacted]"')
     .replace(/(^|[\s:(])'[^']+'/g, "$1'[redacted]'")
+    .replace(FILE_URL_PATTERN, '[redacted-path]')
     .replace(WINDOWS_PATH_PATTERN, '[redacted-path]')
     .replace(UNIX_USER_PATH_PATTERN, '[redacted-path]')
+    .replace(PREFIXED_SPACED_FILE_PATTERN, '$1[redacted-file]')
     .replace(FILE_EXT_PATTERN, '[redacted-file]')
     .slice(0, maxLen);
 }

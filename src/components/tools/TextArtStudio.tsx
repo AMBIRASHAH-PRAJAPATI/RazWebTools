@@ -82,7 +82,6 @@ const TextArtStudio = ({ modeSlot }: TextArtStudioProps) => {
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    renderTextArtCanvas(canvas, config);
     const raf = window.requestAnimationFrame(() => {
       renderTextArtCanvas(canvas, config);
     });
@@ -477,6 +476,7 @@ const TextArtStudio = ({ modeSlot }: TextArtStudioProps) => {
           </label>
           <textarea
             id="text-art-input"
+            maxLength={240}
             value={config.text}
             onChange={(e) => update('text', e.target.value)}
             rows={2}

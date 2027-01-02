@@ -63,6 +63,14 @@ function ProcessingStageOverlay({
   const headingRef = React.useRef<HTMLHeadingElement | null>(null);
   const savedTriggerRef = React.useRef<HTMLElement | null>(null);
   const wasOpenRef = React.useRef(false);
+  const onCancelRef = React.useRef(onCancel);
+  const lastOutcomeRef = React.useRef(lastOutcome);
+  const returnFocusRefLive = React.useRef(returnFocusRef);
+  const successFocusRefLive = React.useRef(successFocusRef);
+  onCancelRef.current = onCancel;
+  lastOutcomeRef.current = lastOutcome;
+  returnFocusRefLive.current = returnFocusRef;
+  successFocusRefLive.current = successFocusRef;
 
   // Elapsed timer
   React.useEffect(() => {
@@ -86,16 +94,16 @@ function ProcessingStageOverlay({
     setAnnouncedStage(`${title}`);
   }, [open, stage, title]);
 
-  // Focus entry, trap, Escape, and exit focus routing
+  // Focus entry, trap, Escape, and exit focus routing (deps = [open] so inline onCancel re-renders never cancel entry RAF)
   React.useEffect(() => {
     if (open && !wasOpenRef.current) {
       wasOpenRef.current = true;
       savedTriggerRef.current =
-        returnFocusRef?.current ??
+        returnFocusRefLive.current?.current ??
         (document.activeElement instanceof HTMLElement ? document.activeElement : null);
 
       const raf = window.requestAnimationFrame(() => {
-        if (onCancel && cancelBtnRef.current) {
+        if (onCancelRef.current && cancelBtnRef.current) {
           cancelBtnRef.current.focus();
         } else {
           headingRef.current?.focus();
@@ -107,15 +115,15 @@ function ProcessingStageOverlay({
     if (!open && wasOpenRef.current) {
       wasOpenRef.current = false;
       const timer = window.setTimeout(() => {
-        if (lastOutcome === 'success' && successFocusRef?.current) {
-          successFocusRef.current.focus();
+        if (lastOutcomeRef.current === 'success' && successFocusRefLive.current?.current) {
+          successFocusRefLive.current.current.focus();
         } else {
-          (returnFocusRef?.current ?? savedTriggerRef.current)?.focus?.();
+          (returnFocusRefLive.current?.current ?? savedTriggerRef.current)?.focus?.();
         }
       }, 20);
       return () => window.clearTimeout(timer);
     }
-  }, [open, onCancel, lastOutcome, returnFocusRef, successFocusRef]);
+  }, [open]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -139,10 +147,14 @@ function ProcessingStageOverlay({
         }
         const first = focusables[0];
         const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !overlayRef.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && active === first) {
           e.preventDefault();
           last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && active === last) {
           e.preventDefault();
           first.focus();
         }

@@ -72,8 +72,14 @@ const UnlockPdfTool = () => {
       let encrypted = false;
       try {
         await PDFDocument.load(bytes);
-      } catch {
-        encrypted = true;
+      } catch (loadErr: unknown) {
+        const msg = loadErr instanceof Error ? loadErr.message : String(loadErr);
+        if (/encrypt|password/i.test(msg)) {
+          encrypted = true;
+        } else {
+          job.setError('Could not read this PDF. The file may be corrupted or truncated.');
+          return;
+        }
       }
       job.clearResult();
       setSourceFile(file);
@@ -150,30 +156,41 @@ const UnlockPdfTool = () => {
             const vp = page.getViewport({ scale: renderScale });
 
             const canvas = document.createElement('canvas');
-            canvas.width = Math.max(1, Math.round(vp.width));
-            canvas.height = Math.max(1, Math.round(vp.height));
-            const ctx = canvas.getContext('2d');
-            if (!ctx) throw new Error('Canvas 2D context unavailable.');
+            try {
+              canvas.width = Math.max(1, Math.round(vp.width));
+              canvas.height = Math.max(1, Math.round(vp.height));
+              const ctx = canvas.getContext('2d');
+              if (!ctx) throw new Error('Canvas 2D context unavailable.');
 
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, canvas.width, canvas.height);
-            await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
-            page.cleanup();
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+              await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
+              page.cleanup();
 
-            const blob = await new Promise<Blob>((resolve, reject) => {
-              canvas.toBlob(
-                (b) => (b ? resolve(b) : reject(new Error('Failed to encode unlocked page.'))),
-                'image/jpeg',
-                jpegQuality
-              );
-            });
-            renderedPages.push({
-              jpegBytes: new Uint8Array(await blob.arrayBuffer()),
-              widthPx: canvas.width,
-              heightPx: canvas.height,
-              boxWidthPt: rawVp.width,
-              boxHeightPt: rawVp.height,
-            });
+              if (isCancelled()) {
+                await loadingTask.destroy();
+                throw new Error('Cancelled');
+              }
+
+              const blob = await new Promise<Blob>((resolve, reject) => {
+                canvas.toBlob(
+                  (b) => (b ? resolve(b) : reject(new Error('Failed to encode unlocked page.'))),
+                  'image/jpeg',
+                  jpegQuality
+                );
+              });
+              renderedPages.push({
+                jpegBytes: new Uint8Array(await blob.arrayBuffer()),
+                widthPx: canvas.width,
+                heightPx: canvas.height,
+                boxWidthPt: rawVp.width,
+                boxHeightPt: rawVp.height,
+              });
+            } finally {
+              // Release backing pixel store immediately to avoid mobile Safari OOM on multi-page PDFs.
+              canvas.width = 0;
+              canvas.height = 0;
+            }
             setProgress(10 + Math.round((i / doc.numPages) * 80));
           }
 
@@ -237,18 +254,20 @@ const UnlockPdfTool = () => {
 
       {!sourceFile && (
         <div className="relative space-y-3">
-          <FileDropzone
-            kind="pdf"
-            accept=".pdf,application/pdf"
-            title="Drop a locked PDF to unlock it locally"
-            formatsHint="PDF · requires known password"
-            limitHint="Max 50 MB · password stays local"
-            disabled={checking}
-            onFiles={(files) => {
-              if (files[0]) void handleFileSelected(files[0]);
-            }}
-          />
-          {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
+          <div inert={checking || undefined} aria-hidden={checking || undefined} className="space-y-3">
+            <FileDropzone
+              kind="pdf"
+              accept=".pdf,application/pdf"
+              title="Drop a locked PDF to unlock it locally"
+              formatsHint="PDF · requires known password"
+              limitHint="Max 50 MB · password stays local"
+              disabled={checking}
+              onFiles={(files) => {
+                if (files[0]) void handleFileSelected(files[0]);
+              }}
+            />
+            {job.error && <ToolErrorBanner message={job.error} onRetry={() => job.setError('')} />}
+          </div>
           <ProcessingStageOverlay
             open={checking}
             title="Checking PDF encryption…"

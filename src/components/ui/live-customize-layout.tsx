@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { RotateCcw, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/lib/useIsMobile';
@@ -37,27 +37,61 @@ export function LiveCustomizeLayout({
 }: LiveCustomizeLayoutProps) {
   const isMobile = useIsMobile();
   const showMobileEditor = isMobile && open;
+  const mobileDialogRef = useRef<HTMLDivElement | null>(null);
+  const doneBtnRef = useRef<HTMLButtonElement | null>(null);
+  const savedTriggerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!showMobileEditor) return;
+    savedTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
+    const raf = window.requestAnimationFrame(() => {
+      doneBtnRef.current?.focus();
+    });
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
         onOpenChange(false);
+        return;
+      }
+      if (e.key === 'Tab' && mobileDialogRef.current) {
+        const focusables = mobileDialogRef.current.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+        );
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        const active = document.activeElement as HTMLElement | null;
+        if (!active || !mobileDialogRef.current.contains(active)) {
+          e.preventDefault();
+          (e.shiftKey ? last : first).focus();
+        } else if (e.shiftKey && active === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && active === last) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      window.cancelAnimationFrame(raf);
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', onKeyDown);
+      savedTriggerRef.current?.focus?.();
     };
   }, [showMobileEditor, onOpenChange]);
 
   return (
     <>
-      <div className={!isMobile && open ? 'flex flex-col md:flex-row md:items-stretch' : 'block'}>
+      <div
+        inert={showMobileEditor || undefined}
+        aria-hidden={showMobileEditor || undefined}
+        className={!isMobile && open ? 'flex flex-col md:flex-row md:items-stretch' : 'block'}
+      >
         <div
           className={`min-w-0 flex-1 ${
             !isMobile && open ? 'md:sticky md:top-20 md:self-start' : ''
@@ -108,6 +142,7 @@ export function LiveCustomizeLayout({
 
       {showMobileEditor && (
         <div
+          ref={mobileDialogRef}
           id={controlsId}
           role="dialog"
           aria-modal="true"
@@ -132,6 +167,7 @@ export function LiveCustomizeLayout({
                 </Button>
               )}
               <Button
+                ref={doneBtnRef}
                 type="button"
                 size="sm"
                 onClick={() => onOpenChange(false)}

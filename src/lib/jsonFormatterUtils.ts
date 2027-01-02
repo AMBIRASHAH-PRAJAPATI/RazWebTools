@@ -113,14 +113,22 @@ export function parseAndValidateJson(raw: string): JsonParseResult {
   }
 }
 
-export function sortJsonKeysDeep(value: unknown): unknown {
+const MAX_SORT_DEPTH = 100;
+
+export function sortJsonKeysDeep(value: unknown, depth = 0): unknown {
+  if (depth >= MAX_SORT_DEPTH) return value;
   if (Array.isArray(value)) {
-    return value.map(sortJsonKeysDeep);
+    return value.map((item) => sortJsonKeysDeep(item, depth + 1));
   }
   if (value !== null && typeof value === 'object') {
     const sorted: Record<string, unknown> = {};
     for (const key of Object.keys(value as Record<string, unknown>).sort((a, b) => a.localeCompare(b))) {
-      sorted[key] = sortJsonKeysDeep((value as Record<string, unknown>)[key]);
+      Object.defineProperty(sorted, key, {
+        value: sortJsonKeysDeep((value as Record<string, unknown>)[key], depth + 1),
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
     }
     return sorted;
   }
