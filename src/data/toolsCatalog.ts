@@ -793,7 +793,7 @@ export const MEDIA_TOOLS: MediaToolItem[] = [
       'Pick MP4 or WebM and export directly to your device.',
     ],
     faqs: [
-      { question: 'Can I reverse videos longer than 6 seconds?', answer: 'Yes. Longer videos automatically reverse in 6-second segments and stitch back together seamlessly to avoid browser memory exhaustion.' },
+      { question: 'Can I reverse videos longer than 6 seconds?', answer: 'Yes. Longer videos automatically reverse in 6-second segments and stitch back together to avoid browser memory exhaustion.' },
       { question: 'Does Boomerang keep original audio?', answer: 'No. Boomerang mode exports forward-and-reverse video only so playback bounces cleanly.' },
     ],
     relatedSlugs: ['video-speed', 'video-to-gif', 'video-cutter'],

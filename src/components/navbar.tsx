@@ -369,17 +369,17 @@ const Navbar = () => {
 
       {/* Clean single-column mobile & tablet drawer with balanced counts */}
       {mobileOpen && (
-        <div
-          className="lg:hidden fixed inset-0 top-16 z-[var(--z-drawer)] backdrop-blur-[3px] animate-rb-fade-in"
-          style={{ backgroundColor: 'var(--scrim)' }}
-          onClick={() => setMobileOpen(false)}
-          aria-hidden="true"
-        >
+        <div className="lg:hidden fixed inset-0 top-16 z-[var(--z-drawer)]">
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileOpen(false)}
+            className="absolute inset-0 backdrop-blur-[3px] animate-rb-fade-in"
+            style={{ backgroundColor: 'var(--scrim)' }}
+          />
           <nav
             id="mobile-nav-sheet"
             aria-label="Mobile navigation"
-            onClick={(e) => e.stopPropagation()}
-            className="bg-surface-elevated border-b border-border shadow-[var(--shadow-floating)] px-3 py-2 max-h-[calc(100dvh-4rem)] overflow-y-auto animate-rb-sheet-in"
+            className="relative bg-surface-elevated border-b border-border shadow-[var(--shadow-floating)] px-3 py-2 max-h-[calc(100dvh-4rem)] overflow-y-auto animate-rb-sheet-in"
           >
             <div className="divide-y divide-border-subtle">
               {NAV_ITEMS.map((item) => {

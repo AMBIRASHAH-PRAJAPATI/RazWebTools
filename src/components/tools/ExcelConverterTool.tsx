@@ -1,7 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Archive, Check, Copy, Download, FileSpreadsheet, Table2 } from 'lucide-react';
+import {
+  AlertTriangle,
+  Archive,
+  Check,
+  Copy,
+  Download,
+  FilePlus2,
+  FileSpreadsheet,
+  RotateCcw,
+  Table2,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { HelpTooltip } from '@/components/ui/tooltip';
+import { Checkbox } from '@/components/ui/checkbox';
+import { CollapsiblePanel, CustomizeToggle } from '@/components/ui/collapsible';
+import { AppDrawer } from '@/components/ui/drawer';
+import { FileDropzone } from '@/components/ui/dropzone';
+import { ProcessingStageOverlay } from '@/components/ui/processing-overlay';
+import { SegmentedControl } from '@/components/ui/segmented';
+import { toast } from '@/components/ui/toast';
+import { ActionTooltip, HelpTooltip } from '@/components/ui/tooltip';
 import { type CsvDelimiter } from '@/lib/csvJsonUtils';
 import {
   buildExcelAllSheetsZip,
@@ -13,26 +30,24 @@ import {
   type ParsedExcelSheet,
 } from '@/lib/excelUtils';
 import { downloadBlob, stripExtension } from '@/lib/imageUtils';
+import { useIsMobile } from '@/lib/useIsMobile';
 import {
-  ImageFileHeader,
-  MediaDropzone,
   ProcessingStatusBar,
   ToolErrorBanner,
-  ToolResultHeader,
-  WarningBanner,
   formatBytes,
 } from './ToolWorkspaceShell';
 
 const RAW_PREVIEW_LIMIT = 15_000;
 
 const DELIMITER_OPTIONS: Array<{ value: CsvDelimiter; label: string }> = [
-  { value: ',', label: 'Comma (,)' },
-  { value: ';', label: 'Semicolon (;)' },
+  { value: ',', label: 'Comma' },
+  { value: ';', label: 'Semicolon' },
   { value: '\t', label: 'Tab' },
-  { value: '|', label: 'Pipe (|)' },
+  { value: '|', label: 'Pipe' },
 ];
 
 const ExcelConverterTool = () => {
+  const isMobile = useIsMobile();
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [sheets, setSheets] = useState<ParsedExcelSheet[]>([]);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
@@ -45,6 +60,7 @@ const ExcelConverterTool = () => {
   const [delimiter, setDelimiter] = useState<CsvDelimiter>(',');
   const [protectFormulas, setProtectFormulas] = useState(true);
   const [prettyJson, setPrettyJson] = useState(true);
+  const [customizeOpen, setCustomizeOpen] = useState(false);
 
   const [previewTab, setPreviewTab] = useState<'table' | 'raw'>('table');
   const [converted, setConverted] = useState<ExcelConvertedResult | null>(null);
@@ -56,12 +72,14 @@ const ExcelConverterTool = () => {
 
   const loadSeqRef = useRef(0);
   const convertSeqRef = useRef(0);
+  const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
   const activeSheet = sheets[activeSheetIdx] ?? sheets[0] ?? null;
 
-  const settingsKey = sourceFile && activeSheet
-    ? `${sourceFile.name}:${sourceFile.size}:${activeSheet.name}:${activeSheetIdx}:${format}:${firstRowAsHeader}:${skipEmptyRows}:${trimCells}:${delimiter}:${protectFormulas}:${prettyJson}`
-    : '';
+  const settingsKey =
+    sourceFile && activeSheet
+      ? `${sourceFile.name}:${sourceFile.size}:${activeSheet.name}:${activeSheetIdx}:${format}:${firstRowAsHeader}:${skipEmptyRows}:${trimCells}:${delimiter}:${protectFormulas}:${prettyJson}`
+      : '';
 
   const isOutputReady = Boolean(converted && convertedKey === settingsKey && !converting && !error);
 
@@ -164,6 +182,7 @@ const ExcelConverterTool = () => {
     setZipBusy(false);
     setCopied(false);
     setError('');
+    setCustomizeOpen(false);
   };
 
   const handleDownloadSheet = () => {
@@ -176,6 +195,7 @@ const ExcelConverterTool = () => {
         ? 'application/json;charset=utf-8'
         : 'text/csv;charset=utf-8';
     downloadBlob(new Blob([converted.text], { type: mime }), `${baseName}${fileSuffix}.${converted.format}`);
+    toast.success('Download started');
   };
 
   const handleDownloadAllZip = async () => {
@@ -193,6 +213,7 @@ const ExcelConverterTool = () => {
         prettyJson,
       });
       downloadBlob(blob, filename);
+      toast.success('ZIP download started');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to build ZIP archive.');
     } finally {
@@ -205,6 +226,7 @@ const ExcelConverterTool = () => {
     try {
       await navigator.clipboard.writeText(converted.text);
       setCopied(true);
+      toast.success('Copied to clipboard');
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
       setError('Clipboard access was denied. Use Download instead.');
@@ -224,334 +246,422 @@ const ExcelConverterTool = () => {
     [sheets]
   );
 
+  const modifiedCount =
+    (delimiter !== ',' && format === 'csv' ? 1 : 0) +
+    (!prettyJson && format === 'json' ? 1 : 0) +
+    (!firstRowAsHeader ? 1 : 0) +
+    (!skipEmptyRows ? 1 : 0) +
+    (!trimCells ? 1 : 0) +
+    (!protectFormulas && format === 'csv' ? 1 : 0);
+
+  const customizeFields = (
+    <div className="space-y-4">
+      {format === 'csv' ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-subtle">
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-semibold text-foreground">CSV delimiter</span>
+            <HelpTooltip
+              label="CSV delimiter choice"
+              text="Comma works with most apps; Semicolon suits regional European Excel settings; Tab produces TSV text."
+            />
+          </div>
+          <SegmentedControl
+            value={delimiter}
+            ariaLabel="CSV delimiter"
+            size="sm"
+            onValueChange={(v) => setDelimiter(v as CsvDelimiter)}
+            options={DELIMITER_OPTIONS}
+          />
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border-subtle">
+          <span className="text-xs font-semibold text-foreground">JSON layout</span>
+          <SegmentedControl
+            value={prettyJson ? 'pretty' : 'compact'}
+            ariaLabel="JSON layout"
+            size="sm"
+            onValueChange={(v) => setPrettyJson(v === 'pretty')}
+            options={[
+              { value: 'pretty', label: 'Pretty (2-space)' },
+              { value: 'compact', label: 'Minified' },
+            ]}
+          />
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="flex items-center gap-2 min-h-[40px]">
+          <label
+            htmlFor="xlsx-header"
+            className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer"
+          >
+            <Checkbox
+              id="xlsx-header"
+              checked={firstRowAsHeader}
+              onCheckedChange={(c) => setFirstRowAsHeader(Boolean(c))}
+            />
+            <span>First row is header</span>
+          </label>
+          <HelpTooltip
+            label="Header row mapping"
+            text="Uses row 1 as JSON object keys and CSV column headers. Uncheck if your spreadsheet has no title row."
+          />
+        </div>
+
+        <div className="flex items-center gap-2 min-h-[40px]">
+          <label
+            htmlFor="xlsx-empty"
+            className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer"
+          >
+            <Checkbox
+              id="xlsx-empty"
+              checked={skipEmptyRows}
+              onCheckedChange={(c) => setSkipEmptyRows(Boolean(c))}
+            />
+            <span>Skip empty rows</span>
+          </label>
+          <HelpTooltip
+            label="Skipping blank rows"
+            text="Drops completely blank rows inside the spreadsheet so CSV lines and JSON arrays stay clean."
+          />
+        </div>
+
+        <div className="flex items-center gap-2 min-h-[40px]">
+          <label
+            htmlFor="xlsx-trim"
+            className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer"
+          >
+            <Checkbox
+              id="xlsx-trim"
+              checked={trimCells}
+              onCheckedChange={(c) => setTrimCells(Boolean(c))}
+            />
+            <span>Trim extra spaces</span>
+          </label>
+          <HelpTooltip
+            label="Trimming whitespace"
+            text="Removes accidental leading and trailing spaces inside text cells."
+          />
+        </div>
+
+        {format === 'csv' && (
+          <div className="flex items-center gap-2 min-h-[40px]">
+            <label
+              htmlFor="xlsx-guard"
+              className="flex items-center gap-2.5 text-xs font-medium text-foreground cursor-pointer"
+            >
+              <Checkbox
+                id="xlsx-guard"
+                checked={protectFormulas}
+                onCheckedChange={(c) => setProtectFormulas(Boolean(c))}
+              />
+              <span>Spreadsheet formula guard</span>
+            </label>
+            <HelpTooltip
+              label="Formula injection protection"
+              text="Prefixes cells starting with =, +, -, or @ cleanly so opening the exported CSV will not run active spreadsheet formulas."
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <input
+        ref={replaceInputRef}
+        type="file"
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        className="hidden"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) void handleFileSelected(f);
+          e.target.value = '';
+        }}
+      />
+
       {!sourceFile && !loadingWorkbook && (
         <div className="space-y-3">
-          <MediaDropzone
+          <FileDropzone
             kind="pdf"
             accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            title="Drop an Excel workbook (.xlsx) to convert sheets to CSV or JSON"
-            formatsLabel="XLSX workbooks · Multi-sheet selection and ZIP export locally"
-            maxSizeLabel="Up to 20 MB · Cell values only (colors and formulas are stripped)"
-            onFileSelected={handleFileSelected}
+            title="Drop an Excel workbook (.xlsx)"
+            formatsHint="XLSX · Multi-sheet selection & ZIP export"
+            limitHint="Max 20 MB · Cell values only"
+            onFiles={(files) => {
+              if (files[0]) void handleFileSelected(files[0]);
+            }}
           />
           {error && <ToolErrorBanner message={error} onRetry={() => setError('')} />}
         </div>
       )}
 
       {loadingWorkbook && (
-        <ProcessingStatusBar status="Reading Excel sheets locally..." progress={null} />
+        <ProcessingStatusBar status="Reading Excel sheets locally…" progress={null} />
       )}
 
       {sourceFile && sheets.length > 0 && (
-        <div className="space-y-5">
-          <div className="border border-border rounded-lg bg-card p-5 space-y-5">
-            <ImageFileHeader
-              fileName={sourceFile.name}
-              metaText={`${formatBytes(sourceFile.size)} · ${sheets.length} ${
-                sheets.length === 1 ? 'sheet' : 'sheets'
-              }`}
-              onReset={handleReset}
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onFileSelected={handleFileSelected}
-            />
-
-            <WarningBanner message="Formatting, cell colors, merged styling, and Excel formulas are not kept. Cached values export cleanly as plain CSV or JSON." />
-
-            {/* Worksheet tabs when workbook has sheets */}
-            <div className="space-y-2">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-                  Worksheet
-                </span>
-                <HelpTooltip
-                  label="Selecting worksheets"
-                  text="Switch sheets to preview and export individually, or use Download All ZIP when converting multi-sheet workbooks."
-                />
+        <div className="relative rounded-xl border border-border-subtle bg-card shadow-[var(--shadow-bench)] overflow-hidden">
+          <div
+            inert={zipBusy || undefined}
+            aria-hidden={zipBusy || undefined}
+            className="divide-y divide-border-subtle"
+          >
+            {/* Unified Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5 px-4 py-3 sm:px-5">
+              <div className="min-w-0 flex-1 sm:flex-initial">
+                <p className="truncate font-mono text-xs sm:text-sm font-semibold text-foreground ph-mask" title={sourceFile.name}>
+                  {sourceFile.name}
+                </p>
+                <p className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                  {formatBytes(sourceFile.size)} · {sheets.length} {sheets.length === 1 ? 'sheet' : 'sheets'} · {format.toUpperCase()}
+                </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {sheets.map((s, idx) => (
-                  <button
-                    key={`${s.name}-${idx}`}
-                    type="button"
-                    aria-pressed={activeSheetIdx === idx}
-                    onClick={() => setActiveSheetIdx(idx)}
-                    className={`min-h-[44px] px-3.5 py-2 rounded border text-xs font-mono transition-colors ${
-                      activeSheetIdx === idx
-                        ? 'bg-primary text-primary-foreground border-primary font-semibold'
-                        : 'bg-background border-border text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <span className="ph-mask">{s.name}</span>{' '}
-                    <span className="opacity-75">
-                      ({s.rowCount}x{s.colCount})
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
 
-            {/* Conversion options grid */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 border-t border-border">
-              <div className="space-y-2">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-                    Output format
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {([
-                    { id: 'csv', label: 'CSV' },
-                    { id: 'json', label: 'JSON' },
-                  ] as const).map((opt) => (
-                    <button
-                      key={opt.id}
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:justify-end">
+                <div className="flex items-center gap-1">
+                  <ActionTooltip label="Replace workbook">
+                    <Button
                       type="button"
-                      aria-pressed={format === opt.id}
-                      onClick={() => setFormat(opt.id)}
-                      className={`min-h-[44px] px-3 rounded border text-xs font-mono transition-colors ${
-                        format === opt.id
-                          ? 'bg-primary text-primary-foreground border-primary font-semibold'
-                          : 'bg-background border-border text-muted-foreground hover:text-foreground'
-                      }`}
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Replace workbook"
+                      onClick={() => replaceInputRef.current?.click()}
                     >
-                      {opt.label}
-                    </button>
-                  ))}
+                      <FilePlus2 className="size-4" />
+                    </Button>
+                  </ActionTooltip>
+                  <ActionTooltip label="Start over">
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      aria-label="Start over"
+                      onClick={handleReset}
+                      className="text-muted-foreground hover:text-destructive-ink"
+                    >
+                      <RotateCcw className="size-4" />
+                    </Button>
+                  </ActionTooltip>
                 </div>
+
+                <CustomizeToggle
+                  open={customizeOpen}
+                  onToggle={() => setCustomizeOpen((v) => !v)}
+                  controlsId="excel-customize"
+                  modifiedCount={modifiedCount}
+                  className="ml-auto sm:ml-0"
+                />
+
+                <Button
+                  type="button"
+                  disabled={!isOutputReady}
+                  onClick={handleDownloadSheet}
+                  className="w-full sm:w-auto sm:min-w-[148px]"
+                >
+                  <Download className="size-4" />
+                  Download .{format.toUpperCase()}
+                </Button>
+              </div>
+            </div>
+
+            {!isMobile && (
+              <CollapsiblePanel open={customizeOpen} id="excel-customize">
+                <div className="bg-surface-subtle/40 px-5 py-4 border-b border-border-subtle">
+                  {customizeFields}
+                </div>
+              </CollapsiblePanel>
+            )}
+            {isMobile && (
+              <AppDrawer
+                open={customizeOpen}
+                onOpenChange={setCustomizeOpen}
+                title="Customize export"
+                description="Choose delimiter, header mapping, and cell trimming options."
+              >
+                {customizeFields}
+              </AppDrawer>
+            )}
+
+            <div className="p-4 sm:p-5 space-y-4">
+              {/* Target format visible outside Customize */}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-foreground">Target format</span>
+                <SegmentedControl
+                  value={format}
+                  ariaLabel="Target format"
+                  size="sm"
+                  onValueChange={(v) => setFormat(v as ExcelExportFormat)}
+                  options={[
+                    { value: 'csv', label: 'CSV' },
+                    { value: 'json', label: 'JSON' },
+                  ]}
+                />
               </div>
 
-              {format === 'csv' ? (
-                <div className="space-y-2">
+              {sheets.length > 0 && (
+                <div className="space-y-2 pt-3 border-t border-border-subtle">
                   <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-                      CSV delimiter
-                    </span>
+                    <span className="text-xs font-semibold text-foreground">Worksheet</span>
                     <HelpTooltip
-                      label="CSV delimiter choice"
-                      text="Comma works with most apps; Semicolon suits regional European Excel settings; Tab produces TSV text."
+                      label="Selecting worksheets"
+                      text="Switch sheets to preview and export individually, or download all sheets together as a ZIP."
                     />
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    {DELIMITER_OPTIONS.map((d) => (
-                      <button
-                        key={d.value}
-                        type="button"
-                        aria-pressed={delimiter === d.value}
-                        onClick={() => setDelimiter(d.value)}
-                        className={`min-h-[44px] px-2.5 rounded border text-xs font-mono transition-colors ${
-                          delimiter === d.value
-                            ? 'bg-primary text-primary-foreground border-primary font-semibold'
-                            : 'bg-background border-border text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {d.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs font-mono text-muted-foreground uppercase tracking-wider">
-                      JSON layout
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      { id: true, label: 'Pretty (2-space)' },
-                      { id: false, label: 'Minified' },
-                    ] as const).map((opt) => (
-                      <button
-                        key={String(opt.id)}
-                        type="button"
-                        aria-pressed={prettyJson === opt.id}
-                        onClick={() => setPrettyJson(opt.id)}
-                        className={`min-h-[44px] px-3 rounded border text-xs font-mono transition-colors ${
-                          prettyJson === opt.id
-                            ? 'bg-primary text-primary-foreground border-primary font-semibold'
-                            : 'bg-background border-border text-muted-foreground hover:text-foreground'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+                  <div className="flex flex-wrap gap-1.5">
+                    {sheets.map((s, idx) => {
+                      const active = activeSheetIdx === idx;
+                      return (
+                        <button
+                          key={`${s.name}-${idx}`}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setActiveSheetIdx(idx)}
+                          className={`min-h-[38px] px-3 rounded-md border text-xs font-mono transition-colors cursor-pointer ${
+                            active
+                              ? 'border-primary bg-primary-soft text-primary-ink font-semibold'
+                              : 'border-border-control bg-card text-muted-foreground hover:text-foreground'
+                          }`}
+                        >
+                          <span className="ph-mask">{s.name}</span>{' '}
+                          <span className="opacity-70 tabular-nums">
+                            ({s.rowCount}×{s.colCount})
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
               )}
+
+              <p className="inline-flex items-start gap-1.5 text-xs text-muted-foreground">
+                <AlertTriangle className="size-3.5 shrink-0 mt-0.5 text-warning-ink" />
+                <span>
+                  Formatting, cell colors, and Excel formulas are not kept. Cached values export cleanly as plain CSV or JSON.
+                </span>
+              </p>
+
+              {error && <ToolErrorBanner message={error} />}
             </div>
-
-            {/* Clean boolean toggles */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="flex items-center justify-between gap-2 min-h-[44px] px-3 rounded border border-border bg-background text-xs font-mono">
-                <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={firstRowAsHeader}
-                    onChange={(e) => setFirstRowAsHeader(e.target.checked)}
-                    className="w-4 h-4 accent-primary"
-                  />
-                  <span>First row is header</span>
-                </label>
-                <HelpTooltip
-                  label="Header row mapping"
-                  text="Uses row 1 as JSON object keys and CSV column headers. Uncheck if your spreadsheet has no title row."
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 min-h-[44px] px-3 rounded border border-border bg-background text-xs font-mono">
-                <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={skipEmptyRows}
-                    onChange={(e) => setSkipEmptyRows(e.target.checked)}
-                    className="w-4 h-4 accent-primary"
-                  />
-                  <span>Skip empty rows</span>
-                </label>
-                <HelpTooltip
-                  label="Skipping blank rows"
-                  text="Drops completely blank rows inside the spreadsheet so CSV lines and JSON arrays stay clean."
-                />
-              </div>
-
-              <div className="flex items-center justify-between gap-2 min-h-[44px] px-3 rounded border border-border bg-background text-xs font-mono">
-                <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={trimCells}
-                    onChange={(e) => setTrimCells(e.target.checked)}
-                    className="w-4 h-4 accent-primary"
-                  />
-                  <span>Trim extra spaces</span>
-                </label>
-                <HelpTooltip
-                  label="Trimming whitespace"
-                  text="Removes accidental leading and trailing spaces inside text cells."
-                />
-              </div>
-
-              {format === 'csv' && (
-                <div className="flex items-center justify-between gap-2 min-h-[44px] px-3 rounded border border-border bg-background text-xs font-mono">
-                  <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={protectFormulas}
-                      onChange={(e) => setProtectFormulas(e.target.checked)}
-                      className="w-4 h-4 accent-primary"
-                    />
-                    <span>Spreadsheet formula guard</span>
-                  </label>
-                  <HelpTooltip
-                    label="Formula injection protection"
-                    text="Prefixes cells starting with =, +, -, or @ cleanly so opening the exported CSV will not run active spreadsheet formulas."
-                  />
-                </div>
-              )}
-            </div>
-
-            {error && <ToolErrorBanner message={error} />}
           </div>
 
+          {/* Output Stage */}
           {converting && (
-            <ProcessingStatusBar status="Formatting worksheet output..." progress={null} />
+            <div className="px-4 py-3 sm:px-5 border-t border-border-subtle">
+              <ProcessingStatusBar status="Formatting worksheet output…" progress={null} />
+            </div>
           )}
 
-          {/* Output preview & download */}
-          {converted && !error && (
-            <div className="border border-border rounded-lg bg-card p-5 sm:p-6 space-y-4">
-              <ToolResultHeader
-                formatLabel={`${converted.sheetName} · ${converted.format.toUpperCase()}`}
-                sizeBytes={converted.byteSize}
-                durationLabel={`${converted.rowCount} rows · ${converted.columns.length} cols`}
-                onReset={handleReset}
-                resetLabel="Clear"
-              />
-
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex rounded-md border border-border bg-secondary p-1 gap-1">
-                  <button
-                    type="button"
-                    aria-pressed={previewTab === 'table'}
-                    onClick={() => setPreviewTab('table')}
-                    className={`min-h-[40px] px-3 rounded text-xs font-mono inline-flex items-center gap-1.5 ${
-                      previewTab === 'table'
-                        ? 'bg-card text-foreground font-semibold border border-border'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Table2 className="w-3.5 h-3.5" />
-                    Table ({Math.min(50, converted.rowCount)} of {converted.rowCount})
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={previewTab === 'raw'}
-                    onClick={() => setPreviewTab('raw')}
-                    className={`min-h-[40px] px-3 rounded text-xs font-mono inline-flex items-center gap-1.5 ${
-                      previewTab === 'raw'
-                        ? 'bg-card text-foreground font-semibold border border-border'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <FileSpreadsheet className="w-3.5 h-3.5" />
-                    {converted.format === 'json' ? 'JSON text' : 'CSV text'}
-                  </button>
+          {converted && !error && !converting && (
+            <div className="px-4 py-4 sm:px-5 space-y-4 bg-card animate-rb-fade-in border-t border-border-subtle">
+              <div className="flex items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span className="inline-flex size-8 items-center justify-center rounded-full bg-success-soft text-success-ink shrink-0">
+                    <svg className="size-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M5 13l4 4L19 7"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="rb-check-path"
+                      />
+                    </svg>
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-foreground">
+                      <span className="ph-mask">{converted.sheetName}</span> · {converted.format.toUpperCase()}
+                    </p>
+                    <p className="font-mono text-xs text-muted-foreground tabular-nums truncate">
+                      {formatBytes(converted.byteSize)} · {converted.rowCount} {converted.rowCount === 1 ? 'row' : 'rows'} · {converted.columns.length} {converted.columns.length === 1 ? 'col' : 'cols'}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!isOutputReady}
-                    onClick={handleCopy}
-                    className="min-h-[44px] flex-1 sm:flex-none"
-                  >
-                    {copied ? <Check className="w-4 h-4 mr-1.5" /> : <Copy className="w-4 h-4 mr-1.5" />}
-                    {copied ? 'Copied' : 'Copy output'}
-                  </Button>
-                  <Button
-                    type="button"
-                    disabled={!isOutputReady}
-                    onClick={handleDownloadSheet}
-                    className="min-h-[44px] flex-1 sm:flex-none font-semibold"
-                  >
-                    <Download className="w-4 h-4 mr-1.5" />
-                    Download .{converted.format.toUpperCase()}
-                  </Button>
+                <div className="flex items-center gap-1.5 shrink-0">
                   {nonEmptySheetCount > 1 && (
                     <Button
                       type="button"
-                      variant="secondary"
+                      size="sm"
+                      variant="outline"
                       disabled={!isOutputReady || zipBusy}
                       onClick={handleDownloadAllZip}
-                      className="min-h-[44px] flex-1 sm:flex-none"
+                      className="gap-1.5"
                     >
-                      <Archive className="w-4 h-4 mr-1.5" />
-                      {zipBusy ? 'Zipping...' : `All ${nonEmptySheetCount} sheets (.zip)`}
+                      <Archive className="size-3.5" />
+                      All {nonEmptySheetCount} (.zip)
                     </Button>
                   )}
+                  <ActionTooltip label={copied ? 'Copied' : 'Copy output'}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      disabled={!isOutputReady}
+                      aria-label={copied ? 'Copied output' : 'Copy output'}
+                      onClick={handleCopy}
+                    >
+                      {copied ? <Check className="size-4 text-success-ink" /> : <Copy className="size-4" />}
+                    </Button>
+                  </ActionTooltip>
+                  <ActionTooltip label={`Download .${converted.format.toUpperCase()}`}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      disabled={!isOutputReady}
+                      aria-label={`Download ${converted.format.toUpperCase()} file`}
+                      onClick={handleDownloadSheet}
+                    >
+                      <Download className="size-4" />
+                    </Button>
+                  </ActionTooltip>
                 </div>
               </div>
 
+              <SegmentedControl
+                value={previewTab}
+                ariaLabel="Output preview mode"
+                size="sm"
+                onValueChange={(v) => setPreviewTab(v as 'table' | 'raw')}
+                options={[
+                  {
+                    value: 'table',
+                    label: (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Table2 className="size-3.5" />
+                        Table ({Math.min(50, converted.rowCount)} of {converted.rowCount})
+                      </span>
+                    ),
+                  },
+                  {
+                    value: 'raw',
+                    label: (
+                      <span className="inline-flex items-center gap-1.5">
+                        <FileSpreadsheet className="size-3.5" />
+                        {converted.format === 'json' ? 'JSON text' : 'CSV text'}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+
               {previewTab === 'table' ? (
-                <div className="overflow-x-auto border border-border rounded-md ph-no-capture">
+                <div className="overflow-x-auto rounded-lg border border-border-subtle ph-no-capture">
                   <table className="w-full text-left border-collapse text-xs font-mono">
-                    <thead className="bg-secondary border-b border-border">
+                    <thead className="bg-surface-sunken border-b border-border-subtle">
                       <tr>
                         {converted.columns.map((col, idx) => (
-                          <th
-                            key={`${col}-${idx}`}
-                            className="px-3 py-2 font-semibold text-foreground whitespace-nowrap"
-                          >
+                          <th key={`${col}-${idx}`} className="px-3 py-2 font-semibold text-foreground whitespace-nowrap">
                             {col}
                           </th>
                         ))}
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-border/70">
+                    <tbody className="divide-y divide-border-subtle">
                       {converted.previewRows.map((row, rowIdx) => (
-                        <tr key={rowIdx} className="hover:bg-secondary/40">
+                        <tr key={rowIdx} className="hover:bg-surface-subtle/50">
                           {converted.columns.map((col, colIdx) => (
                             <td
                               key={`${rowIdx}-${colIdx}`}
@@ -567,12 +677,20 @@ const ExcelConverterTool = () => {
                   </table>
                 </div>
               ) : (
-                <pre className="p-4 rounded-md border border-border bg-background text-xs font-mono text-foreground overflow-x-auto max-h-[360px] ph-no-capture">
+                <pre className="p-4 rounded-lg bg-surface-sunken text-xs font-mono text-foreground overflow-x-auto max-h-[360px] ph-no-capture">
                   {rawPreviewText}
                 </pre>
               )}
             </div>
           )}
+
+          <ProcessingStageOverlay
+            open={zipBusy}
+            title="Packaging worksheets…"
+            progress={null}
+            stage="process"
+            detail="Building ZIP archive locally"
+          />
         </div>
       )}
     </div>
